@@ -179,7 +179,7 @@ export function RescuerSelect({
                     styles.selectOption,
                     highlightSelectedOption && styles.selectOptionWide,
                     highlightSelectedOption && value === item.key && styles.selectOptionSelected,
-                    highlightSelectedOption && hoveredKey === item.key && styles.selectOptionHovered,
+                    highlightSelectedOption && value !== item.key && hoveredKey === item.key && styles.selectOptionHovered,
                   ]}
                   onHoverIn={() => setHoveredKey(item.key)}
                   onHoverOut={() => setHoveredKey(null)}
@@ -190,8 +190,12 @@ export function RescuerSelect({
                 >
                   {highlightSelectedOption ? (
                     <>
-                      <View style={styles.selectOptionIcon}>
-                        <MaterialCommunityIcons name={item.icon || 'domain'} size={29} color={palette.navActive} />
+                      <View style={[styles.selectOptionIcon, value === item.key && styles.selectOptionIconSelected]}>
+                        <MaterialCommunityIcons
+                          name={item.icon || 'domain'}
+                          size={24}
+                          color={value === item.key ? palette.card : palette.navActive}
+                        />
                       </View>
                       <View style={styles.selectOptionContent}>
                         <Text style={[
@@ -204,8 +208,15 @@ export function RescuerSelect({
                             <View style={styles.selectTravelTimes}>
                               {item.travelDistanceKm != null ? (
                                 <View style={[styles.selectTravelTime, styles.selectTravelTimeDivider]}>
-                                  <MaterialCommunityIcons name="map-marker-distance" size={13} color={palette.textSoft} />
-                                  <Text style={styles.selectTravelTimeText}>
+                                  <MaterialCommunityIcons
+                                    name="map-marker-distance"
+                                    size={12}
+                                    color={value === item.key ? palette.card : palette.textSoft}
+                                  />
+                                  <Text
+                                    style={[styles.selectTravelTimeText, value === item.key && styles.selectTravelTimeTextSelected]}
+                                    numberOfLines={1}
+                                  >
                                     {item.travelDistanceEstimated ? '~' : ''}{item.travelDistanceKm.toFixed(2)} km
                                   </Text>
                                 </View>
@@ -216,19 +227,28 @@ export function RescuerSelect({
                                   style={[
                                     styles.selectTravelTime,
                                     travelTime.mode !== 'walk' && styles.selectTravelTimeDivider,
+                                    value === item.key && styles.selectTravelTimeDividerSelected,
                                   ]}
                                 >
                                   <MaterialCommunityIcons
                                     name={travelModeIcons[travelTime.mode]}
-                                    size={13}
-                                    color={palette.textSoft}
+                                    size={12}
+                                    color={value === item.key ? palette.card : palette.textSoft}
                                   />
-                                  <Text style={styles.selectTravelTimeText}>~{travelTime.minutes} min</Text>
+                                  <Text
+                                    style={[styles.selectTravelTimeText, value === item.key && styles.selectTravelTimeTextSelected]}
+                                    numberOfLines={1}
+                                  >
+                                    ~{travelTime.minutes} min
+                                  </Text>
                                 </View>
                               ))}
                             </View>
                           ) : (
-                            <Text style={styles.selectTravelUnavailable}>Starting point unavailable</Text>
+                            <Text style={[
+                              styles.selectTravelUnavailable,
+                              value === item.key && styles.selectTravelTimeTextSelected,
+                            ]}>Starting point unavailable</Text>
                           )}
                         </View>
                       </View>
@@ -236,12 +256,8 @@ export function RescuerSelect({
                   ) : (
                     <Text style={styles.selectOptionText}>{item.label}</Text>
                   )}
-                  {value === item.key ? (
-                    highlightSelectedOption ? (
-                      <View style={styles.selectOptionCheck}>
-                        <Ionicons name="checkmark" size={16} color={palette.card} />
-                      </View>
-                    ) : <Ionicons name="checkmark" size={20} color={palette.navActive} />
+                  {value === item.key && !highlightSelectedOption ? (
+                    <Ionicons name="checkmark" size={20} color={palette.navActive} />
                   ) : null}
                 </Pressable>
               )}
@@ -495,8 +511,9 @@ const styles = StyleSheet.create({
     backgroundColor: palette.page,
   },
   selectListContentWide: {
-    paddingHorizontal: 6,
-    paddingVertical: spacing.xs,
+    paddingHorizontal: 0,
+    paddingVertical: spacing.md,
+    rowGap: spacing.md,
   },
   selectOption: {
     minHeight: 48,
@@ -509,13 +526,13 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   selectOptionWide: {
-    minHeight: 96,
+    minHeight: 72,
     borderBottomWidth: 0,
     borderRadius: radius.lg,
-    marginHorizontal: 4,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    marginVertical: 3,
+    marginHorizontal: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginVertical: 0,
     backgroundColor: palette.card,
     shadowColor: palette.nav,
     shadowOffset: { width: 0, height: 3 },
@@ -525,8 +542,8 @@ const styles = StyleSheet.create({
   },
   selectOptionSelected: {
     borderWidth: 1,
-    borderColor: palette.navActive,
-    backgroundColor: palette.secondary,
+    borderColor: palette.nav,
+    backgroundColor: palette.nav,
   },
   selectOptionHovered: {
     backgroundColor: palette.secondary,
@@ -538,70 +555,69 @@ const styles = StyleSheet.create({
   },
   selectOptionTextWide: {
     color: palette.nav,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '800',
-    lineHeight: 18,
+    lineHeight: 20,
     textAlign: 'left',
   },
   selectOptionTextSelected: {
+    color: palette.card,
     fontWeight: '900',
   },
+  selectOptionIconSelected: {
+    backgroundColor: 'transparent',
+  },
   selectOptionIcon: {
-    width: 64,
-    height: 64,
+    width: 44,
+    height: 44,
     alignSelf: 'center',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: radius.md,
     backgroundColor: palette.secondary,
-    marginRight: 10,
+    marginRight: spacing.sm,
   },
   selectOptionContent: {
     flex: 1,
     alignSelf: 'center',
-    justifyContent: 'space-between',
-    minHeight: 64,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
+    justifyContent: 'center',
+    minHeight: 44,
   },
   selectOptionFooter: {
     alignItems: 'stretch',
-    marginTop: 7,
-    paddingTop: 2,
-  },
-  selectOptionCheck: {
-    width: 24,
-    height: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.pill,
-    marginLeft: 8,
-    backgroundColor: palette.navActive,
+    marginTop: 4,
   },
   selectTravelTimes: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     alignItems: 'center',
-    justifyContent: 'flex-start',
-    columnGap: 5,
-    rowGap: 4,
+    justifyContent: 'space-between',
+    columnGap: 2,
   },
   selectTravelTime: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexShrink: 0,
-    gap: 3,
+    flexShrink: 1,
+    minWidth: 0,
+    gap: 2,
   },
   selectTravelTimeDivider: {
     borderRightWidth: 1,
     borderRightColor: palette.borderStrong,
     marginRight: 0,
-    paddingRight: 5,
+    paddingRight: 3,
+  },
+  selectTravelTimeDividerSelected: {
+    borderRightColor: palette.navHover,
   },
   selectTravelTimeText: {
+    flexShrink: 1,
     color: palette.textSoft,
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '700',
+  },
+  selectTravelTimeTextSelected: {
+    color: palette.card,
   },
   selectTravelUnavailable: {
     marginTop: 5,
