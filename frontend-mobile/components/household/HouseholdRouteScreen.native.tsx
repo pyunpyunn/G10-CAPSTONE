@@ -14,6 +14,14 @@ type RouteProps = {
   evacuationCenters: any[];
 };
 
+type RoadRoute = {
+  coordinates: { latitude: number; longitude: number }[];
+  distance_km: number;
+  duration_min: number;
+};
+
+const recentGpsMaxAgeMs = 5 * 60 * 1000;
+
 const defaultRegion = {
   latitude: 10.3157,
   longitude: 123.8854,
@@ -33,11 +41,17 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
   }), [evacuationCenters]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [originMode, setOriginMode] = useState<'geotag' | 'live'>('geotag');
-  const [roadRoute, setRoadRoute] = useState<{ coordinates: { latitude: number; longitude: number }[]; distance_km: number; duration_min: number } | null>(null);
+  const [mapFitRequest, setMapFitRequest] = useState(0);
+  const [roadRouteState, setRoadRouteState] = useState<{ key: string; route: RoadRoute } | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState('');
   const successfulRoute = useRef<{ key: string; route: { coordinates: { latitude: number; longitude: number }[]; distance_km: number; duration_min: number } } | null>(null);
   const gps = useMapGps(active && originMode === 'live');
+  const lastGpsFix = useRef<{ position: NonNullable<typeof gps.position>; capturedAt: number } | null>(null);
+
+  useEffect(() => {
+    if (gps.position) lastGpsFix.current = { position: gps.position, capturedAt: Date.now() };
+  }, [gps.position]);
 
   useEffect(() => {
     if (!centers.some((center) => String(center.evacuation_center_id) === selectedId)) {
@@ -63,12 +77,21 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
       }
     : null;
 
-  const originPoint = originMode === 'live' ? gps.position : householdPoint;
+  const recentGpsPoint = lastGpsFix.current && Date.now() - lastGpsFix.current.capturedAt <= recentGpsMaxAgeMs
+    ? lastGpsFix.current.position
+    : null;
+  const livePosition = gps.position || recentGpsPoint;
+  const originPoint = originMode === 'live' ? livePosition : householdPoint;
   const originLatitude = originPoint?.latitude;
   const originLongitude = originPoint?.longitude;
   const centerLatitude = selectedPoint?.latitude;
   const centerLongitude = selectedPoint?.longitude;
   const routeKey = JSON.stringify([originLatitude, originLongitude, centerLatitude, centerLongitude]);
+  const roadRoute = roadRouteState?.key === routeKey ? roadRouteState.route : null;
+  const originStatus = originMode === 'live'
+    ? gps.position ? 'fresh' : livePosition ? 'recent' : 'waiting'
+    : householdPoint ? 'geotag' : 'missing';
+  const fitBoundsKey = `${mapFitRequest}:${originMode}:${selectedId}:${originStatus}`;
 
   useEffect(() => {
     if (!active) return;
@@ -77,7 +100,7 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
 
     async function loadRoute() {
       if (originLatitude === undefined || originLongitude === undefined || centerLatitude === undefined || centerLongitude === undefined) {
-        setRoadRoute(null);
+        setRoadRouteState(null);
         setRouteError('');
         setRouteLoading(false);
         return;
@@ -85,13 +108,13 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
 
       const cachedRoute = successfulRoute.current;
       if (cachedRoute?.key === routeKey) {
-        setRoadRoute(cachedRoute.route);
+        setRoadRouteState(cachedRoute);
         setRouteError('');
         setRouteLoading(false);
         return;
       }
 
-      setRoadRoute(null);
+      setRoadRouteState(null);
       setRouteLoading(true);
       setRouteError('');
       const timeout = setTimeout(() => controller.abort(), 15000);
@@ -114,11 +137,11 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
             coordinates: route.geometry.coordinates.map((point: number[]) => ({ latitude: point[1], longitude: point[0] })),
           };
           successfulRoute.current = { key: routeKey, route: nextRoute };
-          setRoadRoute(nextRoute);
+          setRoadRouteState({ key: routeKey, route: nextRoute });
         }
       } catch {
         if (!cancelled) {
-          setRoadRoute(null);
+          setRoadRouteState(null);
           setRouteError('Could not load a road route. Check your connection and try again.');
         }
       } finally {
@@ -131,13 +154,20 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
     return () => { cancelled = true; controller.abort(); };
   }, [active, originLatitude, originLongitude, centerLatitude, centerLongitude, routeKey]);
 
-  function useLiveGps() {
-    setRouteError('');
-    setOriginMode('live');
+  function selectOriginMode(mode: 'geotag' | 'live') {
+    if (mode === 'live') setRouteError('');
+    setOriginMode(mode);
+    setMapFitRequest((request) => request + 1);
   }
 
   const mapMarkers = [
-    ...(originPoint ? [{ ...originPoint, label: originMode === 'live' ? 'Live GPS location' : 'Your household', color: palette.navActive }] : []),
+    ...(originPoint ? [{
+      ...originPoint,
+      label: originMode === 'live'
+        ? gps.position ? 'Live GPS location' : 'Last known GPS location'
+        : 'Your household',
+      color: palette.navActive,
+    }] : []),
     ...(selectedPoint ? [{ ...selectedPoint, label: selectedCenter?.name || 'Evacuation center', color: palette.safe }] : []),
   ];
   const mapRoutes = roadRoute ? [{ id: 'household-evacuation-route', label: 'Route to evacuation center', coordinates: roadRoute.coordinates, color: palette.safe }] : [];
@@ -158,7 +188,7 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
         <View style={styles.originSwitch} accessibilityRole="radiogroup">
           <Pressable
             style={[styles.originOption, originMode === 'geotag' && styles.originOptionActive]}
-            onPress={() => setOriginMode('geotag')}
+            onPress={() => selectOriginMode('geotag')}
             accessibilityRole="radio"
             accessibilityState={{ selected: originMode === 'geotag' }}
           >
@@ -166,7 +196,7 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
           </Pressable>
           <Pressable
             style={[styles.originOption, originMode === 'live' && styles.originOptionActive]}
-            onPress={useLiveGps}
+            onPress={() => selectOriginMode('live')}
             accessibilityRole="radio"
             accessibilityState={{ selected: originMode === 'live' }}
           >
@@ -175,7 +205,7 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
         </View>
 
         {active ? (
-          <MobileLeafletMap markers={mapMarkers} routes={mapRoutes} center={originPoint || selectedPoint || defaultRegion} followPosition={originMode === 'live' ? gps.position : null} showFollowControl={false} />
+          <MobileLeafletMap markers={mapMarkers} routes={mapRoutes} center={originPoint || selectedPoint || defaultRegion} fitBoundsKey={fitBoundsKey} showFollowControl={false} />
         ) : null}
         {gps.error ? <Text style={styles.routeError}>{gps.error}</Text> : null}
         {routeError ? <Text style={styles.routeError}>{routeError}</Text> : null}

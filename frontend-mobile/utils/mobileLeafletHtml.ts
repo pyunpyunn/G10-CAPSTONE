@@ -68,7 +68,7 @@ export function mobileLeafletHtml({
       updateWhenIdle: true,
       attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
-    const bounds = L.latLngBounds([]);
+    let rescueBounds = L.latLngBounds([]);
     if (data.geotagPicker) {
       const border = L.geoJSON(data.boundary, { style: { color: '#236a73', weight: 3, fillOpacity: 0.06 } }).addTo(map);
       map.fitBounds(border.getBounds(), { padding: [18, 18] });
@@ -187,7 +187,10 @@ export function mobileLeafletHtml({
       });
     }
     window.addEventListener('message', (event) => {
-      if (event.source === window.parent && event.data?.type === 'updateRescueData') window.updateRescueData?.(event.data);
+      if (event.source === window.parent && event.data?.type === 'updateRescueData') {
+        window.updateRescueData?.(event.data, event.data.fitBounds === true);
+      }
+      if (event.source === window.parent && event.data?.type === 'fitRescueBounds') window.fitRescueBounds?.();
     });
     if (data.interactive && !data.geotagPicker) {
       map.on('click', (event) => {
@@ -197,9 +200,10 @@ export function mobileLeafletHtml({
       });
     }
     let renderedLayers = [];
-    window.updateRescueData = (next) => {
+    window.updateRescueData = (next, fitBounds = false) => {
       renderedLayers.forEach(layer => map.removeLayer(layer));
       renderedLayers = [];
+    const nextBounds = L.latLngBounds([]);
     (next.markers || []).forEach((point) => {
       const latitude = Number(point.latitude);
       const longitude = Number(point.longitude);
@@ -223,7 +227,7 @@ export function mobileLeafletHtml({
       }
       renderedLayers.push(marker);
       marker.bindPopup(popup);
-      bounds.extend([latitude, longitude]);
+      nextBounds.extend([latitude, longitude]);
     });
     (next.routes || []).forEach((route) => {
       const coordinates = (route.coordinates || []).map((point) => [Number(point.latitude), Number(point.longitude)])
@@ -237,11 +241,19 @@ export function mobileLeafletHtml({
         lineJoin: 'round'
       }).addTo(map).bindPopup(route.label || 'Route');
       renderedLayers.push(routeLine);
-      coordinates.forEach((point) => bounds.extend(point));
+      coordinates.forEach((point) => nextBounds.extend(point));
     });
+    rescueBounds = nextBounds;
+    if (fitBounds) window.fitRescueBounds?.();
     };
     window.updateRescueData(data);
-    if (!data.geotagPicker && bounds.isValid()) map.fitBounds(bounds.pad(0.18), { maxZoom: 16 });
+    window.fitRescueBounds = () => {
+      if (!data.geotagPicker && rescueBounds.isValid()) {
+        map.invalidateSize?.({ pan: false });
+        map.fitBounds(rescueBounds.pad(0.18), { maxZoom: 16 });
+      }
+    };
+    window.fitRescueBounds();
     let gpsMarker = null;
     let gpsPosition = null;
     let followGps = true;
@@ -289,6 +301,11 @@ export function mobileLeafletHtml({
           initialGpsZoom = false;
         }
       };
+    }
+    if (!data.geotagPicker) {
+      const readyMessage = JSON.stringify({ type: 'mapReady' });
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(readyMessage);
+      else if (window.parent) window.parent.postMessage({ type: 'mapReady' }, '*');
     }
   </script>
 </body>
