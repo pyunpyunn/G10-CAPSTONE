@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { MobileLeafletMap } from '@/components/MobileLeafletMap.native';
 import { palette, radius, spacing } from '@/constants/resqTheme';
@@ -43,7 +42,6 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
   const [originMode, setOriginMode] = useState<'geotag' | 'live'>('geotag');
   const [mapFitRequest, setMapFitRequest] = useState(0);
   const [roadRouteState, setRoadRouteState] = useState<{ key: string; route: RoadRoute } | null>(null);
-  const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState('');
   const successfulRoute = useRef<{ key: string; route: { coordinates: { latitude: number; longitude: number }[]; distance_km: number; duration_min: number } } | null>(null);
   const gps = useMapGps(active && originMode === 'live');
@@ -102,7 +100,6 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
       if (originLatitude === undefined || originLongitude === undefined || centerLatitude === undefined || centerLongitude === undefined) {
         setRoadRouteState(null);
         setRouteError('');
-        setRouteLoading(false);
         return;
       }
 
@@ -110,12 +107,10 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
       if (cachedRoute?.key === routeKey) {
         setRoadRouteState(cachedRoute);
         setRouteError('');
-        setRouteLoading(false);
         return;
       }
 
       setRoadRouteState(null);
-      setRouteLoading(true);
       setRouteError('');
       const timeout = setTimeout(() => controller.abort(), 15000);
 
@@ -146,7 +141,6 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
         }
       } finally {
         clearTimeout(timeout);
-        if (!cancelled) setRouteLoading(false);
       }
     }
 
@@ -171,14 +165,23 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
     ...(selectedPoint ? [{ ...selectedPoint, label: selectedCenter?.name || 'Evacuation center', color: palette.safe }] : []),
   ];
   const mapRoutes = roadRoute ? [{ id: 'household-evacuation-route', label: 'Route to evacuation center', coordinates: roadRoute.coordinates, color: palette.safe }] : [];
-  const estimatedDistanceKm = originPoint && selectedPoint
-    ? distanceBetween(originPoint, selectedPoint) * 1.3
-    : null;
-  const distanceKm = roadRoute?.distance_km ?? estimatedDistanceKm;
-  const taxiMinutes = roadRoute?.duration_min
-    ?? (distanceKm != null ? Math.max(1, Math.round((distanceKm / 20) * 60)) : null);
-  const motorcycleMinutes = distanceKm != null ? Math.max(1, Math.round((distanceKm / 24) * 60)) : null;
-  const walkingMinutes = distanceKm != null ? Math.max(1, Math.round((distanceKm / 4) * 60)) : null;
+  const centerOptions = centers.map((center) => {
+    const key = String(center.evacuation_center_id);
+
+    return {
+      key,
+      label: center.name || 'Evacuation center',
+      icon: centerIcon(center),
+      ...getCenterTravelMetrics(originPoint, center),
+    };
+  });
+  const selectedCenterOption = centerOptions.find(
+    (option) => option.key === String(selectedCenter?.evacuation_center_id),
+  );
+  const distanceKm = selectedCenterOption?.travelDistanceKm ?? null;
+  const taxiMinutes = selectedCenterOption?.travelTimes.find((time) => time.mode === 'taxi')?.minutes ?? null;
+  const motorcycleMinutes = selectedCenterOption?.travelTimes.find((time) => time.mode === 'motorcycle')?.minutes ?? null;
+  const walkingMinutes = selectedCenterOption?.travelTimes.find((time) => time.mode === 'walk')?.minutes ?? null;
 
   return (
     <View style={styles.stack}>
@@ -224,26 +227,28 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
         {selectedCenter ? (
           <>
             <View style={styles.selectedMain}>
+              <View style={styles.selectedIcon}>
+                <MaterialCommunityIcons name={centerIcon(selectedCenter)} size={24} color={palette.navActive} />
+              </View>
               <View style={styles.selectedTitleBlock}>
                 <Text style={styles.centerTitle}>{selectedCenter.name}</Text>
                 <Text style={styles.centerMeta}>{selectedCenter.address || 'Address unavailable'}</Text>
               </View>
-              <Ionicons name="business-outline" size={24} color={palette.textSoft} />
             </View>
-            <View style={styles.selectedDivider} />
             <View style={styles.selectedMetrics}>
               <CenterMetric
                 icon="map-marker-distance"
-                value={distanceKm == null ? '—' : `${roadRoute ? '' : '~'}${distanceKm.toFixed(2)} km`}
+                value={distanceKm == null
+                  ? '—'
+                  : `${selectedCenterOption?.travelDistanceEstimated ? '~' : ''}${distanceKm.toFixed(2)} km`}
                 label="Distance"
                 borderRight
-                borderBottom
               />
               <CenterMetric
                 icon="taxi"
                 value={taxiMinutes == null ? '—' : `~${taxiMinutes} min`}
                 label="Taxi"
-                borderBottom
+                borderRight
               />
               <CenterMetric
                 icon="motorbike"
@@ -270,14 +275,7 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
           <RescuerSelect
             title="Select evacuation center"
             placeholder="Vacant evacuation centers"
-            options={centers.map((center) => ({
-              key: String(center.evacuation_center_id),
-              label: center.name || 'Evacuation center',
-              icon: centerIcon(center),
-              ...getCenterTravelMetrics(originPoint, center, String(center.evacuation_center_id) === selectedId
-                ? { distanceKm, taxiMinutes, motorcycleMinutes, walkingMinutes, hasRoadRoute: !!roadRoute }
-                : undefined),
-            }))}
+            options={centerOptions}
             value={selectedId}
             onChange={setSelectedId}
             accessibilityLabel="Choose evacuation center"
@@ -298,23 +296,20 @@ function CenterMetric({
   value,
   label,
   borderRight = false,
-  borderBottom = false,
 }: {
   icon: keyof typeof MaterialCommunityIcons.glyphMap;
   value: string;
   label: string;
   borderRight?: boolean;
-  borderBottom?: boolean;
 }) {
   return (
-    <View style={styles.metric}>
-      {borderRight ? <View style={styles.metricRightDivider} /> : null}
-      {borderBottom ? <View style={styles.metricBottomDivider} /> : null}
-      <MaterialCommunityIcons name={icon} size={17} color="#1B7A43" />
-      <View style={styles.metricText}>
-        <Text style={styles.metricValue}>{value}</Text>
-        <Text style={styles.metricMeta}>{label}</Text>
-      </View>
+    <View
+      style={[styles.metric, borderRight && styles.metricDivider]}
+      accessible
+      accessibilityLabel={`${label}: ${value}`}
+    >
+      <MaterialCommunityIcons name={icon} size={13} color={palette.safe} />
+      <Text style={styles.metricValue} numberOfLines={1}>{value}</Text>
     </View>
   );
 }
@@ -332,13 +327,6 @@ function centerIcon(center: any): keyof typeof MaterialCommunityIcons.glyphMap {
 function getCenterTravelMetrics(
   origin: { latitude: number; longitude: number } | null,
   center: any,
-  selectedMetrics?: {
-    distanceKm: number | null;
-    taxiMinutes: number | null;
-    motorcycleMinutes: number | null;
-    walkingMinutes: number | null;
-    hasRoadRoute: boolean;
-  },
 ) {
   if (!origin) return { travelTimes: [] };
 
@@ -347,19 +335,15 @@ function getCenterTravelMetrics(
 
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return { travelTimes: [] };
 
-  const estimatedDistanceKm = distanceBetween(origin, { latitude, longitude }) * 1.3;
-  const distanceKm = selectedMetrics?.distanceKm ?? estimatedDistanceKm;
-  const taxiMinutes = selectedMetrics?.taxiMinutes ?? Math.max(1, Math.round((estimatedDistanceKm / 20) * 60));
-  const motorcycleMinutes = selectedMetrics?.motorcycleMinutes ?? Math.max(1, Math.round((estimatedDistanceKm / 24) * 60));
-  const walkingMinutes = selectedMetrics?.walkingMinutes ?? Math.max(1, Math.round((estimatedDistanceKm / 4) * 60));
+  const distanceKm = distanceBetween(origin, { latitude, longitude }) * 1.3;
 
   return {
     travelDistanceKm: distanceKm,
-    travelDistanceEstimated: selectedMetrics ? !selectedMetrics.hasRoadRoute : true,
+    travelDistanceEstimated: true,
     travelTimes: [
-      { mode: 'taxi' as const, minutes: taxiMinutes },
-      { mode: 'motorcycle' as const, minutes: motorcycleMinutes },
-      { mode: 'walk' as const, minutes: walkingMinutes },
+      { mode: 'taxi' as const, minutes: Math.max(1, Math.round((distanceKm / 20) * 60)) },
+      { mode: 'motorcycle' as const, minutes: Math.max(1, Math.round((distanceKm / 24) * 60)) },
+      { mode: 'walk' as const, minutes: Math.max(1, Math.round((distanceKm / 4) * 60)) },
     ],
   };
 }
@@ -389,13 +373,13 @@ const styles = StyleSheet.create({
     backgroundColor: palette.card,
   },
   selectedCard: {
-    gap: 0,
+    gap: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 16,
-    padding: 16,
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#0F172A',
+    borderColor: palette.border,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    backgroundColor: palette.card,
+    shadowColor: palette.text,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
@@ -406,72 +390,55 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
-    marginBottom: 14,
   },
   selectedEyebrow: {
-    color: '#64748B',
-    fontSize: 11,
+    color: palette.text,
+    fontSize: 13,
     fontWeight: '900',
-    letterSpacing: 0.55,
   },
   selectedMain: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: spacing.md,
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    backgroundColor: palette.secondary,
+  },
+  selectedIcon: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.sm,
+    backgroundColor: palette.card,
   },
   selectedTitleBlock: {
     flex: 1,
   },
-  selectedDivider: {
-    height: 1,
-    marginVertical: 15,
-    backgroundColor: '#E2E8F0',
-  },
   selectedMetrics: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'center',
+    marginHorizontal: -4,
   },
   metric: {
     position: 'relative',
-    width: '50%',
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 4,
-    paddingHorizontal: 4,
+    gap: 3,
+    paddingHorizontal: 2,
   },
-  metricRightDivider: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    width: 1,
-    backgroundColor: '#E2E8F0',
-  },
-  metricBottomDivider: {
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    left: 0,
-    height: 1,
-    backgroundColor: '#E2E8F0',
-  },
-  metricText: {
-    gap: 1,
+  metricDivider: {
+    borderRightWidth: 1,
+    borderRightColor: palette.border,
   },
   metricValue: {
-    color: '#0F172A',
-    fontSize: 14,
+    color: palette.text,
+    flexShrink: 1,
+    fontSize: 10,
     fontWeight: '900',
-  },
-  metricMeta: {
-    color: '#64748B',
-    fontSize: 11,
-    fontWeight: '800',
   },
   selectorWrap: {
     marginTop: -2,
@@ -491,16 +458,16 @@ const styles = StyleSheet.create({
   retryRoute: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingVertical: 6 },
   retryRouteText: { color: palette.navActive, fontSize: 12, fontWeight: '900' },
   centerTitle: {
-    color: '#0F172A',
+    color: palette.text,
     fontSize: 18,
-    lineHeight: 23,
+    lineHeight: 19,
     fontWeight: '900',
   },
   centerMeta: {
-    marginTop: 6,
-    color: '#64748B',
-    fontSize: 12,
-    lineHeight: 18,
+    marginTop: 3,
+    color: palette.textSoft,
+    fontSize: 10,
+    lineHeight: 14,
     fontWeight: '700',
   },
   centerRow: {
