@@ -103,6 +103,39 @@ test('route refresh replaces layers without moving or reloading the map', () => 
   assert.equal(lines,2);assert.equal(removed,1);assert.equal(cameraMoves,1);
 });
 
+test('route map can refit the current locations on demand', () => {
+  const script = loadMapHtml()({ markers: [], routes: [] }).match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+  const fits = [], boundsCreated = [];
+  const map = { setView() { return this; }, on() {}, removeLayer() {}, fitBounds(bounds, options) { fits.push({ points: bounds.points, options }); } };
+  const window = { addEventListener() {} };
+  vm.runInNewContext(script, {
+    window,
+    document: { createElement: () => ({ appendChild() {} }) },
+    L: {
+      map: () => map, tileLayer: () => ({ addTo() {} }),
+      latLngBounds: () => {
+        const bounds = { points: [], isValid() { return this.points.length > 0; }, extend(point) { this.points.push(point); return this; }, pad() { return this; } };
+        boundsCreated.push(bounds);
+        return bounds;
+      },
+      control: () => ({ addTo() { this.onAdd(); } }),
+      DomUtil: { create: () => ({ style: {}, setAttribute() {} }) },
+      DomEvent: { disableClickPropagation() {}, on() {} },
+      circleMarker: () => ({ addTo() { return this; }, bindPopup() { return this; } }),
+      polyline: () => ({ addTo() { return this; }, bindPopup() { return this; } }),
+    },
+  });
+  window.updateRescueData({
+    markers: [{ latitude: 10, longitude: 123 }, { latitude: 11, longitude: 124 }],
+    routes: [],
+  }, true);
+  assert.equal(JSON.stringify(fits.at(-1).points), JSON.stringify([[10, 123], [11, 124]]));
+  assert.equal(JSON.stringify(fits.at(-1).options), JSON.stringify({ maxZoom: 16 }));
+  window.updateRescueData({ markers: [{ latitude: 12, longitude: 125 }], routes: [] }, true);
+  assert.equal(JSON.stringify(fits.at(-1).points), JSON.stringify([[12, 125]]), 'refit uses only the currently displayed locations');
+  assert.equal(boundsCreated.length, 4, 'each refresh creates fresh bounds for the rendered locations');
+});
+
 test('GPS zooms once, moves one marker, permits panning and recenters on demand', () => {
   const script = loadMapHtml()({ markers: [], routes: [] }).match(/<script>\s*([\s\S]*?)<\/script>/)[1];
   const views = [], mapEvents = {}, buttonEvents = {};

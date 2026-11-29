@@ -14,6 +14,7 @@ export function MobileLeafletMap({
   markers,
   routes,
   center,
+  fitBoundsKey,
   height = 340,
   onMapPress,
   geotagPicker = false,
@@ -26,6 +27,7 @@ export function MobileLeafletMap({
   markers: LeafletPoint[];
   routes: LeafletRoute[];
   center?: { latitude: number; longitude: number };
+  fitBoundsKey?: string;
   height?: number;
   onMapPress?: (point: { latitude: number; longitude: number }) => void;
   geotagPicker?: boolean;
@@ -41,10 +43,17 @@ export function MobileLeafletMap({
   const html = geotagPicker ? mobileLeafletHtml({ markers: [], routes: [], geotagPicker: true, geotagMode }) : initialMap.current;
   const source = useMemo(() => ({ html }), [html]);
   const layerPayload = useMemo(() => JSON.stringify({ markers, routes }).replace(/</g, '\\u003c'), [markers, routes]);
+  const layerPayloadRef = useRef(layerPayload);
+  layerPayloadRef.current = layerPayload;
   const updateLayers = useCallback(() => {
     if (!geotagPicker) webView.current?.injectJavaScript(`window.updateRescueData?.(${layerPayload}); true;`);
   }, [geotagPicker, layerPayload]);
   useEffect(updateLayers, [updateLayers]);
+  const fitCurrentLayers = useCallback(() => {
+    if (!geotagPicker) {
+      webView.current?.injectJavaScript(`window.updateRescueData?.(${layerPayloadRef.current}, true); true;`);
+    }
+  }, [geotagPicker]);
   const latitude = selectedPoint?.latitude;
   const longitude = selectedPoint?.longitude;
   const updatePin = useCallback(() => {
@@ -61,6 +70,9 @@ export function MobileLeafletMap({
     webView.current?.injectJavaScript(`window.setGpsPosition?.(${point}); true;`);
   }, [gpsLatitude, gpsLongitude]);
   useEffect(updateGps, [updateGps]);
+  useEffect(() => {
+    fitCurrentLayers();
+  }, [fitBoundsKey, fitCurrentLayers]);
   if (!WebView) {
     return (
       <View style={[styles.frame, styles.updatePrompt, { height }]}>
@@ -89,10 +101,16 @@ export function MobileLeafletMap({
         allowFileAccess={false}
         mixedContentMode="never"
         source={source}
-        onLoadEnd={() => { updateLayers(); updatePin(); updateGps(); }}
+        onLoadEnd={() => { updateLayers(); updatePin(); updateGps(); fitCurrentLayers(); }}
         onMessage={(event) => {
           try {
             const point = JSON.parse(event.nativeEvent.data);
+            if (point.type === 'mapReady') {
+              updateLayers();
+              updatePin();
+              updateGps();
+              fitCurrentLayers();
+            }
             if (point.type === 'pinMoving') onPinMoving?.();
             if (point.type === 'mapPress' && Number.isFinite(point.latitude) && Number.isFinite(point.longitude)
               && Math.abs(point.latitude) <= 90 && Math.abs(point.longitude) <= 180) {
