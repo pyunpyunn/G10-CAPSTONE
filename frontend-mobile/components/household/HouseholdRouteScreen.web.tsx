@@ -175,9 +175,9 @@ const styles = StyleSheet.create({
   selectedBox: { borderRadius: radius.md, padding: spacing.md, backgroundColor: palette.secondary },
   originSwitch: { flexDirection: 'row', gap: 4, borderRadius: radius.md, padding: 4, backgroundColor: palette.secondary },
   originOption: { flex: 1, alignItems: 'center', borderRadius: radius.sm, paddingVertical: 9 },
-  originOptionActive: { backgroundColor: palette.card },
+  originOptionActive: { backgroundColor: palette.nav },
   originText: { color: palette.textSoft, fontSize: 12, fontWeight: '800' },
-  originTextActive: { color: palette.nav, fontWeight: '900' },
+  originTextActive: { color: palette.card, fontWeight: '900' },
   routeSummary: { color: palette.safe, fontSize: 12, fontWeight: '900' },
   routeError: { color: palette.unsafe, fontSize: 12, fontWeight: '800' },
   centerRow: {
