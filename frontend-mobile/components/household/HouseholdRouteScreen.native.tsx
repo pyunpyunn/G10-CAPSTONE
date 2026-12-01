@@ -345,7 +345,7 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
           <>
             <View style={styles.selectedMain}>
               <View style={styles.selectedIcon}>
-                <MaterialCommunityIcons name={centerIcon(selectedCenter)} size={24} color={palette.navActive} />
+                <MaterialCommunityIcons name={centerIcon(selectedCenter)} size={28} color={palette.navActive} />
               </View>
               <View style={styles.selectedTitleBlock}>
                 <Text style={styles.centerTitle}>{selectedCenter.name}</Text>
@@ -495,11 +495,11 @@ const styles = StyleSheet.create({
     backgroundColor: palette.card,
   },
   selectedCard: {
-    gap: 12,
+    gap: 14,
     borderWidth: 1,
     borderColor: palette.border,
     borderRadius: radius.lg,
-    padding: spacing.md,
+    padding: 18,
     backgroundColor: palette.card,
     shadowColor: palette.text,
     shadowOffset: { width: 0, height: 2 },
@@ -523,12 +523,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderRadius: radius.md,
-    padding: spacing.md,
+    padding: 18,
     backgroundColor: palette.secondary,
   },
   selectedIcon: {
-    width: 44,
-    height: 44,
+    width: 50,
+    height: 50,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.sm,
@@ -559,7 +559,7 @@ const styles = StyleSheet.create({
   metricValue: {
     color: palette.text,
     flexShrink: 1,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
   },
   selectorWrap: {
@@ -581,8 +581,8 @@ const styles = StyleSheet.create({
   retryRouteText: { color: palette.navActive, fontSize: 12, fontWeight: '900' },
   centerTitle: {
     color: palette.text,
-    fontSize: 18,
-    lineHeight: 19,
+    fontSize: 20,
+    lineHeight: 22,
     fontWeight: '900',
   },
   centerMeta: {
