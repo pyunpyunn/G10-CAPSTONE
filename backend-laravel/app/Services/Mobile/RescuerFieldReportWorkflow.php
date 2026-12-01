@@ -289,7 +289,11 @@ class RescuerFieldReportWorkflow
         $status = strtolower(trim((string) $request->query('status', 'all')));
         $statusId = trim((string) $request->query('status_id', ''));
         $activeEvent = $this->support->activeEvent();
-        $request->validate(['search' => ['nullable', 'string', 'max:255']]);
+        $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'assignment_id' => ['nullable', 'integer', 'min:1'],
+            'status_log_id' => ['nullable', 'integer', 'min:1'],
+        ]);
         if (! $activeEvent) {
             return [
                 'active_event' => null,
@@ -301,7 +305,9 @@ class RescuerFieldReportWorkflow
         }
         $eventId = (string) $activeEvent->event_id;
         $reports = $this->query->paginateAdmin(['status' => $status, 'status_id' => $statusId,
-            'event_id' => $eventId, 'search' => $request->query('search', '')],
+            'event_id' => $eventId, 'search' => $request->query('search', ''),
+            'assignment_id' => $request->query('assignment_id'),
+            'status_log_id' => $request->query('status_log_id')],
             \App\Http\Requests\ListRequest::clampPerPage($request->query('per_page')));
 
         return [

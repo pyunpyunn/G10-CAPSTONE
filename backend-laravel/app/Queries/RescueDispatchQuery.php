@@ -92,8 +92,16 @@ class RescueDispatchQuery
         $managementView = $request->query('view') === 'management';
         if ($managementView) $query->select([
             'ra.assignment_id','ra.assignment_code','ra.responder_id','ra.team_id','ra.route_notes','ra.assigned_area',
-            'ra.priority_level','ra.status','ra.assigned_at','ra.updated_at','rt.team_name','r.full_name as responder_name',
+            'ra.priority_level','ra.status','ra.assigned_at','ra.updated_at','rt.team_name','rt.team_code','r.full_name as responder_name',
         ]);
+        if ($managementView && Schema::hasTable('responder_field_reports') && Schema::hasColumn('responder_field_reports', 'assignment_id')) {
+            $reportCounts = DB::table('responder_field_reports')->select('assignment_id')
+                ->selectRaw('COUNT(*) as field_report_count')->whereNotNull('assignment_id')->groupBy('assignment_id');
+            $query->leftJoinSub($reportCounts, 'field_report_counts', fn ($join) => $join->on('field_report_counts.assignment_id', '=', 'ra.assignment_id'))
+                ->addSelect(DB::raw('COALESCE(field_report_counts.field_report_count, 0) as field_report_count'));
+        } elseif ($managementView) {
+            $query->addSelect(DB::raw('0 as field_report_count'));
+        }
         if ($managementView && $request->filled('team_id')) $query->where('ra.team_id', $request->query('team_id'));
         if ($managementView && $request->filled('assigned_area')) $query->where('ra.assigned_area', $request->query('assigned_area'));
         if ($managementView && $request->filled('priority_level')) $query->where('ra.priority_level', $request->query('priority_level'));
@@ -109,8 +117,8 @@ class RescueDispatchQuery
     {
         if (! $eventId) return ['teams' => [], 'areas' => [], 'priorities' => []];
         $teamIds = ResponderAssignment::query()->where('disaster_id', $eventId)->whereNotNull('team_id')->distinct()->pluck('team_id');
-        $teams = RescueTeam::query()->whereIn('team_id', $teamIds)->orderBy('team_name')->get(['team_id', 'team_name'])
-            ->map(fn ($team) => ['team_id' => $team->team_id, 'team_name' => $team->team_name])->values()->all();
+        $teams = RescueTeam::query()->whereIn('team_id', $teamIds)->orderBy('team_name')->get(['team_id', 'team_code', 'team_name'])
+            ->map(fn ($team) => ['team_id' => $team->team_id, 'team_code' => $team->team_code, 'team_name' => $team->team_name])->values()->all();
         $areas = ResponderAssignment::query()->where('disaster_id', $eventId)->whereNotNull('assigned_area')
             ->where('assigned_area', '<>', '')->distinct()->orderBy('assigned_area')->pluck('assigned_area')->values()->all();
         return ['teams' => $teams, 'areas' => $areas, 'priorities' => [

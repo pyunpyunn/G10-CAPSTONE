@@ -32,6 +32,7 @@ class RescuerFieldReportQuery
         }
         $reports = $this->reportQuery(null, null, array_merge($filters, ['assignment_status_filter' => $assignmentFilter]))->paginate($perPage);
         $this->attachMemberAssessments($reports);
+        $this->attachHouseholdAddresses($reports);
 
         return $reports;
     }
@@ -74,9 +75,10 @@ class RescuerFieldReportQuery
         if (Schema::hasTable('households')) {
             $query->leftJoin('households as h', 'h.household_id', '=', 'hsl.household_id');
             $columns[] = $this->optional('households', 'household_code', 'household_code', 'h');
+            $columns[] = $this->optional('households', 'household_name', 'household_name', 'h');
             $columns[] = $this->firstExisting('households', ['household_head_name', 'head_name', 'household_name'], 'household_head_name', 'h');
         } else {
-            array_push($columns, DB::raw('NULL as household_code'), DB::raw('NULL as household_head_name'));
+            array_push($columns, DB::raw('NULL as household_code'), DB::raw('NULL as household_name'), DB::raw('NULL as household_head_name'));
         }
         if (Schema::hasTable('responder_field_reports')
             && Schema::hasColumn('responder_field_reports', 'status_log_id')
@@ -86,6 +88,7 @@ class RescuerFieldReportQuery
             $columns[] = $this->optional('responder_field_reports', 'report_id', 'report_id', 'rfr');
             if (Schema::hasTable('responder_assignments')) {
                 $query->leftJoin('responder_assignments as assignment', 'assignment.assignment_id', '=', 'rfr.assignment_id');
+                $columns[] = $this->optional('responder_assignments', 'assigned_area', 'assigned_area', 'assignment');
                 if (Schema::hasColumn('responder_assignments', 'route_notes') && Schema::hasColumn('household_status_logs', 'responder_id')) {
                     $assignmentStatusExpression = $this->reportTaskStatusExpression();
                 }
@@ -98,10 +101,25 @@ class RescuerFieldReportQuery
             $columns[] = $this->optional('responder_field_reports', 'death_count', 'death_count', 'rfr');
             $columns[] = $this->optional('responder_field_reports', 'injured_count', 'injured_count', 'rfr');
             $columns[] = $this->optional('responder_field_reports', 'missing_count', 'missing_count', 'rfr');
+            if (Schema::hasTable('property_damage_levels')
+                && Schema::hasColumn('responder_field_reports', 'property_damage')
+                && Schema::hasColumn('property_damage_levels', 'damage_key')) {
+                $query->leftJoin('property_damage_levels as damage_level', 'damage_level.damage_key', '=', 'rfr.property_damage');
+                $columns[] = $this->optional('property_damage_levels', 'label', 'property_damage_label', 'damage_level');
+            } else {
+                $columns[] = DB::raw('NULL as property_damage_label');
+            }
         } else {
             array_push($columns, DB::raw('NULL as assignment_id'), DB::raw('NULL as incident_type'),
                 DB::raw('NULL as incident_type_other'), DB::raw('NULL as property_damage'),
-                DB::raw('NULL as death_count'), DB::raw('NULL as injured_count'), DB::raw('NULL as missing_count'));
+                DB::raw('NULL as death_count'), DB::raw('NULL as injured_count'), DB::raw('NULL as missing_count'),
+                DB::raw('NULL as property_damage_label'));
+            if (Schema::hasTable('responder_assignments') && Schema::hasColumn('household_status_logs', 'assignment_id')) {
+                $query->leftJoin('responder_assignments as assignment', 'assignment.assignment_id', '=', 'hsl.assignment_id');
+                $columns[] = $this->optional('responder_assignments', 'assigned_area', 'assigned_area', 'assignment');
+            } else {
+                $columns[] = DB::raw('NULL as assigned_area');
+            }
         }
         if (! $hasAssignmentStatus) $columns[] = DB::raw('NULL as assignment_status');
         if ($responderId && Schema::hasColumn('household_status_logs', 'responder_id')) $query->where('hsl.responder_id', $responderId);
@@ -124,6 +142,28 @@ class RescuerFieldReportQuery
         }
         elseif ($statusId !== '' && Schema::hasColumn('household_status_logs', 'status_id')) $query->where('hsl.status_id', $statusId);
         elseif ($status !== '' && $status !== 'all' && Schema::hasTable('household_statuses')) $query->where('hs.status_key', $status);
+
+        $assignmentId = trim((string) ($filters['assignment_id'] ?? ''));
+        if ($assignmentId !== '') {
+            if (Schema::hasTable('responder_field_reports')
+                && Schema::hasColumn('responder_field_reports', 'status_log_id')
+                && Schema::hasColumn('responder_field_reports', 'assignment_id')) {
+                $query->where('rfr.assignment_id', $assignmentId);
+            } elseif (Schema::hasColumn('household_status_logs', 'assignment_id')) {
+                $query->where('hsl.assignment_id', $assignmentId);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
+        }
+
+        $statusLogId = trim((string) ($filters['status_log_id'] ?? ''));
+        if ($statusLogId !== '') {
+            if (Schema::hasColumn('household_status_logs', 'status_log_id')) {
+                $query->where('hsl.status_log_id', $statusLogId);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
+        }
 
         $search = trim((string) ($filters['search'] ?? ''));
         if ($search !== '') {
@@ -201,6 +241,24 @@ class RescuerFieldReportQuery
                     'status_key' => $member->status_key,
                     'status_label' => $member->status_label ?? null,
                 ])->values()->all();
+        }
+    }
+
+    private function attachHouseholdAddresses(\Illuminate\Contracts\Pagination\LengthAwarePaginator $reports): void
+    {
+        $householdIds = $reports->getCollection()
+            ->pluck('household_id')
+            ->filter(fn ($id) => $id !== null)
+            ->unique()
+            ->values()
+            ->all();
+        if ($householdIds === []) {
+            return;
+        }
+
+        $addresses = app(HouseholdAddressQuery::class)->forHouseholds($householdIds);
+        foreach ($reports->getCollection() as $report) {
+            $report->household_address = $addresses->get($report->household_id);
         }
     }
 

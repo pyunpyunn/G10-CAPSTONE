@@ -16,6 +16,37 @@ use Tests\TestCase;
 
 class ResponseOperationsViewsTest extends TestCase
 {
+    public function test_management_rows_include_team_code_and_count_assignment_field_reports(): void
+    {
+        $this->dispatchTables();
+        DB::table('rescue_teams')->insert(['team_id'=>1,'team_code'=>'SAR','team_name'=>'Search and Rescue','team_type'=>'rescue']);
+        foreach ([1, 2] as $id) {
+            DB::table('responder_assignments')->insert([
+                'assignment_id'=>$id,'assignment_code'=>'DSP-'.$id,'team_id'=>1,
+                'disaster_id'=>'EV-1','status'=>'dispatched',
+            ]);
+        }
+        Schema::create('responder_field_reports', function (Blueprint $table): void {
+            $table->integer('report_id')->primary();
+            $table->integer('assignment_id')->nullable();
+        });
+        DB::table('responder_field_reports')->insert([
+            ['report_id'=>1,'assignment_id'=>1],
+            ['report_id'=>2,'assignment_id'=>1],
+            ['report_id'=>3,'assignment_id'=>2],
+        ]);
+
+        $page=app(RescueDispatchQuery::class)->dispatches(
+            Request::create('/api/v1/dispatches','GET',['view'=>'management']),
+            'EV-1',
+        );
+        $rows=collect($page->items())->keyBy('assignment_id');
+
+        $this->assertSame('SAR',$rows[1]->team_code);
+        $this->assertSame(2,(int)$rows[1]->field_report_count);
+        $this->assertSame(1,(int)$rows[2]->field_report_count);
+    }
+
     public function test_management_completed_filter_includes_closed_assignments(): void
     {
         $this->dispatchTables();
