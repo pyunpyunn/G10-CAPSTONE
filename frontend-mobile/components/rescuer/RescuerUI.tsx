@@ -193,7 +193,7 @@ export function RescuerSelect({
                       <View style={[styles.selectOptionIcon, value === item.key && styles.selectOptionIconSelected]}>
                         <MaterialCommunityIcons
                           name={item.icon || 'domain'}
-                          size={24}
+                          size={28}
                           color={value === item.key ? palette.card : palette.navActive}
                         />
                       </View>
@@ -512,8 +512,8 @@ const styles = StyleSheet.create({
   },
   selectListContentWide: {
     paddingHorizontal: 0,
-    paddingVertical: spacing.md,
-    rowGap: spacing.md,
+    paddingVertical: spacing.lg,
+    rowGap: 12,
   },
   selectOption: {
     minHeight: 48,
@@ -526,12 +526,12 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   selectOptionWide: {
-    minHeight: 72,
+    minHeight: 82,
     borderBottomWidth: 0,
     borderRadius: radius.lg,
     marginHorizontal: spacing.md,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: 12,
     marginVertical: 0,
     backgroundColor: palette.card,
     shadowColor: palette.nav,
@@ -555,9 +555,9 @@ const styles = StyleSheet.create({
   },
   selectOptionTextWide: {
     color: palette.nav,
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: '800',
-    lineHeight: 20,
+    lineHeight: 22,
     textAlign: 'left',
   },
   selectOptionTextSelected: {
@@ -568,8 +568,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   selectOptionIcon: {
-    width: 44,
-    height: 44,
+    width: 50,
+    height: 50,
     alignSelf: 'center',
     alignItems: 'center',
     justifyContent: 'center',
@@ -581,7 +581,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignSelf: 'center',
     justifyContent: 'center',
-    minHeight: 44,
+    minHeight: 50,
   },
   selectOptionFooter: {
     alignItems: 'stretch',

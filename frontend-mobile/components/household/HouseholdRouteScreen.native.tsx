@@ -19,7 +19,15 @@ type RoadRoute = {
   duration_min: number;
 };
 
+type CenterRouteEstimate = {
+  distance_km: number;
+  duration_min: number;
+};
+
 const recentGpsMaxAgeMs = 5 * 60 * 1000;
+const taxiAverageSpeedKph = 20;
+const motorcycleAverageSpeedKph = 24;
+const walkingAverageSpeedKph = 4;
 
 const defaultRegion = {
   latitude: 10.3157,
@@ -42,6 +50,10 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
   const [originMode, setOriginMode] = useState<'geotag' | 'live'>('geotag');
   const [mapFitRequest, setMapFitRequest] = useState(0);
   const [roadRouteState, setRoadRouteState] = useState<{ key: string; route: RoadRoute } | null>(null);
+  const [centerRouteEstimateState, setCenterRouteEstimateState] = useState<{
+    key: string;
+    estimates: Record<string, CenterRouteEstimate>;
+  }>({ key: '', estimates: {} });
   const [routeError, setRouteError] = useState('');
   const successfulRoute = useRef<{ key: string; route: { coordinates: { latitude: number; longitude: number }[]; distance_km: number; duration_min: number } } | null>(null);
   const gps = useMapGps(active && originMode === 'live');
@@ -51,27 +63,10 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
     if (gps.position) lastGpsFix.current = { position: gps.position, capturedAt: Date.now() };
   }, [gps.position]);
 
-  useEffect(() => {
-    if (!centers.some((center) => String(center.evacuation_center_id) === selectedId)) {
-      setSelectedId(centers.length ? String(centers[0].evacuation_center_id) : '');
-    }
-  }, [centers, selectedId]);
-
   const householdPoint = geotag && geotag.latitude != null && geotag.longitude != null && Number.isFinite(Number(geotag.latitude)) && Number.isFinite(Number(geotag.longitude))
     ? {
         latitude: Number(geotag.latitude),
         longitude: Number(geotag.longitude),
-      }
-    : null;
-
-  const selectedCenter = useMemo(() => {
-    return centers.find((center) => String(center.evacuation_center_id) === selectedId) || centers[0] || null;
-  }, [centers, selectedId]);
-
-  const selectedPoint = selectedCenter
-    ? {
-        latitude: Number(selectedCenter.latitude),
-        longitude: Number(selectedCenter.longitude),
       }
     : null;
 
@@ -80,10 +75,131 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
     : null;
   const livePosition = gps.position || recentGpsPoint;
   const originPoint = originMode === 'live' ? livePosition : householdPoint;
+  const centerEstimateKey = JSON.stringify([
+    originPoint?.latitude,
+    originPoint?.longitude,
+  ]);
+  const centerRouteEstimates = centerRouteEstimateState.key === centerEstimateKey
+    ? centerRouteEstimateState.estimates
+    : {};
+  const orderedCenters = useMemo(() => {
+    if (!originPoint) return [...centers];
+
+    return [...centers].sort((first, second) => {
+      const firstKey = String(first.evacuation_center_id);
+      const secondKey = String(second.evacuation_center_id);
+      const firstRoad = centerRouteEstimates[firstKey];
+      const secondRoad = centerRouteEstimates[secondKey];
+      const firstDistance = firstRoad?.distance_km ?? distanceBetween(originPoint, {
+        latitude: Number(first.latitude),
+        longitude: Number(first.longitude),
+      });
+      const secondDistance = secondRoad?.distance_km ?? distanceBetween(originPoint, {
+        latitude: Number(second.latitude),
+        longitude: Number(second.longitude),
+      });
+      return firstDistance - secondDistance;
+    });
+  }, [centers, originPoint?.latitude, originPoint?.longitude, centerRouteEstimates]);
+
+  const selectedCenter = useMemo(() => {
+    return orderedCenters.find((center) => String(center.evacuation_center_id) === selectedId)
+      || orderedCenters[0]
+      || null;
+  }, [orderedCenters, selectedId]);
+
+  const selectedPoint = selectedCenter
+    ? {
+        latitude: Number(selectedCenter.latitude),
+        longitude: Number(selectedCenter.longitude),
+      }
+    : null;
   const originLatitude = originPoint?.latitude;
   const originLongitude = originPoint?.longitude;
   const centerLatitude = selectedPoint?.latitude;
   const centerLongitude = selectedPoint?.longitude;
+
+  useEffect(() => {
+    if (orderedCenters.length) {
+      setSelectedId(String(orderedCenters[0].evacuation_center_id));
+    } else {
+      setSelectedId('');
+    }
+  }, [originMode, originLatitude, originLongitude]);
+
+  useEffect(() => {
+    if (originLatitude == null || originLongitude == null || orderedCenters.length === 0) {
+      setCenterRouteEstimateState({ key: centerEstimateKey, estimates: {} });
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    async function loadCenterRoutes() {
+      const coordinates = [
+        `${originLongitude},${originLatitude}`,
+        ...centers.map((center) => `${Number(center.longitude)},${Number(center.latitude)}`),
+      ];
+      const destinations = centers.map((_, index) => index + 1).join(';');
+      const timeout = setTimeout(() => controller.abort(), 15000);
+
+      try {
+        const response = await fetch(
+          `https://router.project-osrm.org/table/v1/driving/${coordinates.join(';')}?sources=0&destinations=${destinations}&annotations=distance,duration`,
+          { signal: controller.signal },
+        );
+        const data = await response.json();
+
+        if (!response.ok || data.code !== 'Ok'
+          || !Array.isArray(data.distances?.[0])
+          || !Array.isArray(data.durations?.[0])) {
+          throw new Error('Road estimates unavailable.');
+        }
+
+        const estimates: Record<string, CenterRouteEstimate> = {};
+        centers.forEach((center, index) => {
+          const distanceMeters = data.distances[0][index];
+          const durationSeconds = data.durations[0][index];
+          if (Number.isFinite(distanceMeters) && Number.isFinite(durationSeconds)) {
+            estimates[String(center.evacuation_center_id)] = {
+              distance_km: Number((distanceMeters / 1000).toFixed(2)),
+              duration_min: Math.max(1, Math.round(durationSeconds / 60)),
+            };
+          }
+        });
+
+        if (!cancelled) {
+          setCenterRouteEstimateState({ key: centerEstimateKey, estimates });
+          const nearestCenter = [...centers].sort((first, second) => {
+            const firstDistance = estimates[String(first.evacuation_center_id)]?.distance_km
+              ?? (originLatitude != null && originLongitude != null ? distanceBetween(
+                { latitude: originLatitude, longitude: originLongitude },
+                { latitude: Number(first.latitude), longitude: Number(first.longitude) },
+              ) : Number.POSITIVE_INFINITY);
+            const secondDistance = estimates[String(second.evacuation_center_id)]?.distance_km
+              ?? (originLatitude != null && originLongitude != null ? distanceBetween(
+                { latitude: originLatitude, longitude: originLongitude },
+                { latitude: Number(second.latitude), longitude: Number(second.longitude) },
+              ) : Number.POSITIVE_INFINITY);
+            return firstDistance - secondDistance;
+          })[0];
+          if (nearestCenter) setSelectedId(String(nearestCenter.evacuation_center_id));
+        }
+      } catch {
+        if (!cancelled) setCenterRouteEstimateState({ key: centerEstimateKey, estimates: {} });
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    loadCenterRoutes();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [originLatitude, originLongitude, centers, centerEstimateKey]);
+
   const routeKey = JSON.stringify([originLatitude, originLongitude, centerLatitude, centerLongitude]);
   const roadRoute = roadRouteState?.key === routeKey ? roadRouteState.route : null;
   const originStatus = originMode === 'live'
@@ -165,14 +281,15 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
     ...(selectedPoint ? [{ ...selectedPoint, label: selectedCenter?.name || 'Evacuation center', color: palette.safe }] : []),
   ];
   const mapRoutes = roadRoute ? [{ id: 'household-evacuation-route', label: 'Route to evacuation center', coordinates: roadRoute.coordinates, color: palette.safe }] : [];
-  const centerOptions = centers.map((center) => {
+  const centerOptions = orderedCenters.map((center) => {
     const key = String(center.evacuation_center_id);
+    const roadEstimate = centerRouteEstimates[key];
 
     return {
       key,
       label: center.name || 'Evacuation center',
       icon: centerIcon(center),
-      ...getCenterTravelMetrics(originPoint, center),
+      ...getCenterTravelMetrics(originPoint, center, roadEstimate),
     };
   });
   const selectedCenterOption = centerOptions.find(
@@ -228,7 +345,7 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
           <>
             <View style={styles.selectedMain}>
               <View style={styles.selectedIcon}>
-                <MaterialCommunityIcons name={centerIcon(selectedCenter)} size={24} color={palette.navActive} />
+                <MaterialCommunityIcons name={centerIcon(selectedCenter)} size={28} color={palette.navActive} />
               </View>
               <View style={styles.selectedTitleBlock}>
                 <Text style={styles.centerTitle}>{selectedCenter.name}</Text>
@@ -327,6 +444,7 @@ function centerIcon(center: any): keyof typeof MaterialCommunityIcons.glyphMap {
 function getCenterTravelMetrics(
   origin: { latitude: number; longitude: number } | null,
   center: any,
+  roadEstimate?: CenterRouteEstimate,
 ) {
   if (!origin) return { travelTimes: [] };
 
@@ -335,15 +453,19 @@ function getCenterTravelMetrics(
 
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return { travelTimes: [] };
 
-  const distanceKm = distanceBetween(origin, { latitude, longitude }) * 1.3;
+  const directDistanceKm = distanceBetween(origin, { latitude, longitude });
+  const distanceKm = roadEstimate?.distance_km ?? directDistanceKm;
+  const taxiMinutes = Math.max(1, Math.round((distanceKm / taxiAverageSpeedKph) * 60));
+  const motorcycleMinutes = Math.max(1, Math.round((distanceKm / motorcycleAverageSpeedKph) * 60));
+  const walkingMinutes = Math.max(1, Math.round((distanceKm / walkingAverageSpeedKph) * 60));
 
   return {
     travelDistanceKm: distanceKm,
-    travelDistanceEstimated: true,
+    travelDistanceEstimated: !roadEstimate,
     travelTimes: [
-      { mode: 'taxi' as const, minutes: Math.max(1, Math.round((distanceKm / 20) * 60)) },
-      { mode: 'motorcycle' as const, minutes: Math.max(1, Math.round((distanceKm / 24) * 60)) },
-      { mode: 'walk' as const, minutes: Math.max(1, Math.round((distanceKm / 4) * 60)) },
+      { mode: 'taxi' as const, minutes: taxiMinutes },
+      { mode: 'motorcycle' as const, minutes: motorcycleMinutes },
+      { mode: 'walk' as const, minutes: walkingMinutes },
     ],
   };
 }
@@ -373,11 +495,11 @@ const styles = StyleSheet.create({
     backgroundColor: palette.card,
   },
   selectedCard: {
-    gap: 12,
+    gap: 14,
     borderWidth: 1,
     borderColor: palette.border,
     borderRadius: radius.lg,
-    padding: spacing.md,
+    padding: 18,
     backgroundColor: palette.card,
     shadowColor: palette.text,
     shadowOffset: { width: 0, height: 2 },
@@ -401,12 +523,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderRadius: radius.md,
-    padding: spacing.md,
+    padding: 18,
     backgroundColor: palette.secondary,
   },
   selectedIcon: {
-    width: 44,
-    height: 44,
+    width: 50,
+    height: 50,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.sm,
@@ -437,7 +559,7 @@ const styles = StyleSheet.create({
   metricValue: {
     color: palette.text,
     flexShrink: 1,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
   },
   selectorWrap: {
@@ -451,16 +573,16 @@ const styles = StyleSheet.create({
     backgroundColor: palette.secondary,
   },
   originOption: { flex: 1, alignItems: 'center', borderRadius: radius.sm, paddingVertical: 9 },
-  originOptionActive: { backgroundColor: palette.card },
+  originOptionActive: { backgroundColor: palette.nav },
   originOptionText: { color: palette.textSoft, fontSize: 12, fontWeight: '800' },
-  originOptionTextActive: { color: palette.nav, fontWeight: '900' },
+  originOptionTextActive: { color: palette.card, fontWeight: '900' },
   routeError: { color: palette.unsafe, fontSize: 12, fontWeight: '800' },
   retryRoute: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingVertical: 6 },
   retryRouteText: { color: palette.navActive, fontSize: 12, fontWeight: '900' },
   centerTitle: {
     color: palette.text,
-    fontSize: 18,
-    lineHeight: 19,
+    fontSize: 20,
+    lineHeight: 22,
     fontWeight: '900',
   },
   centerMeta: {
