@@ -19,10 +19,14 @@ class RescueDispatchPresenter
 
     public function managementDispatch(object $row): array
     {
+        $route = $this->decodeJson($row->route_notes ?? null);
+        $assignedResponders = array_values(array_filter($route['selected_responders'] ?? [], fn ($name) => is_string($name) && trim($name) !== ''));
+        if ($assignedResponders === [] && ! empty($row->responder_name)) $assignedResponders = [$row->responder_name];
         return ['assignment_id'=>$row->assignment_id,'assignment_code'=>$row->assignment_code,
-            'team_name'=>$row->team_name ?: 'Responder assignment','assigned_area'=>$row->assigned_area,
+            'team_name'=>$row->team_name ?: 'Responder assignment','assigned_responders'=>$assignedResponders,'assigned_area'=>$row->assigned_area,
             'priority_level'=>$row->priority_level ?: 'monitor','priority_label'=>$this->label($row->priority_level ?: 'monitor'),
-            'assigned_at'=>$this->dateTime($row->assigned_at),'status'=>$this->status($row->status)];
+            'assigned_at'=>$this->dateTime($row->assigned_at),'last_updated_at'=>$this->dateTime($row->updated_at ?? $row->assigned_at),
+            'status'=>$this->status($row->status)];
     }
 
     public function activeEvent(object $event): array

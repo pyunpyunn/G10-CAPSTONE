@@ -16,6 +16,24 @@ use Tests\TestCase;
 
 class ResponseOperationsViewsTest extends TestCase
 {
+    public function test_management_completed_filter_includes_closed_assignments(): void
+    {
+        $this->dispatchTables();
+        foreach (['completed', 'closed', 'dispatched'] as $index => $status) {
+            DB::table('responder_assignments')->insert([
+                'assignment_id' => $index + 1, 'assignment_code' => 'DSP-'.($index + 1),
+                'disaster_id' => 'EV-1', 'status' => $status,
+            ]);
+        }
+
+        $page = app(RescueDispatchQuery::class)->dispatches(
+            Request::create('/api/v1/dispatches', 'GET', ['view' => 'management', 'status' => 'completed']),
+            'EV-1',
+        );
+
+        $this->assertSame([2, 1], collect($page->items())->pluck('assignment_id')->all());
+    }
+
     public function test_deployed_sitios_receive_all_active_assignments_for_the_event_without_pagination(): void
     {
         $this->dispatchTables();

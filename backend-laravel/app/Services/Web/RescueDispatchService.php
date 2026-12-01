@@ -154,6 +154,7 @@ class RescueDispatchService
             $page = $eventId ? $this->query->dispatches($request, (string) $eventId) : null;
             return response()->json(['data' => $data + [
                 'summary' => $this->query->summary($eventId),
+                'filter_options' => $this->query->managementFilterOptions($eventId),
                 'dispatches' => [
                     'data' => $page ? collect($page->items())->map(fn ($row) => $this->presenter->managementDispatch($row))->values() : [],
                     'meta' => ['current_page' => $page?->currentPage() ?? 1, 'per_page' => $page?->perPage() ?? 20,

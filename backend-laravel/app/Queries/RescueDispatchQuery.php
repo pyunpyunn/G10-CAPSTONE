@@ -89,14 +89,34 @@ class RescueDispatchQuery
     {
         $query = ResponderAssignment::query()->from('responder_assignments as ra')->leftJoin('rescue_teams as rt', 'rt.team_id', '=', 'ra.team_id')->leftJoin('responders as r', 'r.responder_id', '=', 'ra.responder_id')->where('ra.disaster_id', $eventId)->select(['ra.assignment_id', 'ra.assignment_code', 'ra.responder_id', 'ra.responder_count', 'ra.dispatch_type', 'ra.team_id', 'ra.disaster_id', 'ra.household_id', 'ra.assigned_area', 'ra.route_notes', 'ra.priority_level', 'ra.dispatch_notes', 'ra.status', 'ra.assigned_at', 'ra.accepted_at', 'ra.en_route_at', 'ra.arrived_at', 'ra.completed_at', 'ra.outcome_notes', 'ra.updated_at', 'rt.team_name', 'rt.team_code', 'rt.team_type', 'r.full_name as responder_name', 'r.contact_number as responder_contact']);
         $status = trim((string) $request->query('status', 'all')); $search = trim((string) $request->query('search', ''));
-        if ($request->query('view') === 'management') $query->select([
-            'ra.assignment_id','ra.assignment_code','ra.assigned_area','ra.priority_level','ra.status','ra.assigned_at','rt.team_name',
+        $managementView = $request->query('view') === 'management';
+        if ($managementView) $query->select([
+            'ra.assignment_id','ra.assignment_code','ra.responder_id','ra.team_id','ra.route_notes','ra.assigned_area',
+            'ra.priority_level','ra.status','ra.assigned_at','ra.updated_at','rt.team_name','r.full_name as responder_name',
         ]);
-        if ($status === 'active') $query->whereIn('ra.status', app(DispatchStatusQuery::class)->keys(true));
+        if ($managementView && $request->filled('team_id')) $query->where('ra.team_id', $request->query('team_id'));
+        if ($managementView && $request->filled('assigned_area')) $query->where('ra.assigned_area', $request->query('assigned_area'));
+        if ($managementView && $request->filled('priority_level')) $query->where('ra.priority_level', $request->query('priority_level'));
+        if ($managementView && $status === 'completed') $query->whereIn('ra.status', ['completed', 'closed']);
+        elseif ($status === 'active') $query->whereIn('ra.status', app(DispatchStatusQuery::class)->keys(true));
         elseif ($status === 'closed') $query->whereIn('ra.status', app(DispatchStatusQuery::class)->keys(false));
         elseif ($status !== '' && $status !== 'all') $query->where('ra.status', $this->presenter->statusKey($status));
         if ($search !== '') $query->where(function ($q) use ($search): void { $q->where('ra.assignment_code', 'like', "%{$search}%")->orWhere('ra.assigned_area', 'like', "%{$search}%")->orWhere('rt.team_name', 'like', "%{$search}%")->orWhere('r.full_name', 'like', "%{$search}%"); });
         return $query->orderByRaw('CASE WHEN ra.status IN ("on_scene", "onscene", "dispatched", "en_route") THEN 0 ELSE 1 END')->orderByDesc('ra.assigned_at')->orderByDesc('ra.assignment_id')->paginate(\App\Http\Requests\ListRequest::clampPerPage($request->query('per_page')));
+    }
+
+    public function managementFilterOptions(?string $eventId): array
+    {
+        if (! $eventId) return ['teams' => [], 'areas' => [], 'priorities' => []];
+        $teamIds = ResponderAssignment::query()->where('disaster_id', $eventId)->whereNotNull('team_id')->distinct()->pluck('team_id');
+        $teams = RescueTeam::query()->whereIn('team_id', $teamIds)->orderBy('team_name')->get(['team_id', 'team_name'])
+            ->map(fn ($team) => ['team_id' => $team->team_id, 'team_name' => $team->team_name])->values()->all();
+        $areas = ResponderAssignment::query()->where('disaster_id', $eventId)->whereNotNull('assigned_area')
+            ->where('assigned_area', '<>', '')->distinct()->orderBy('assigned_area')->pluck('assigned_area')->values()->all();
+        return ['teams' => $teams, 'areas' => $areas, 'priorities' => [
+            ['key' => 'critical', 'label' => 'Critical'], ['key' => 'high', 'label' => 'High'],
+            ['key' => 'watch', 'label' => 'Watch'], ['key' => 'monitor', 'label' => 'Monitor'],
+        ]];
     }
 
     public function activeDispatches(?string $eventId): array
@@ -242,6 +262,7 @@ class RescueDispatchQuery
             }
         }
         $statusCounts['active'] = $activeCount;
+        $statusCounts['closed_status'] = (int) ($counts['closed'] ?? 0);
         $statusCounts['closed'] = $closedCount;
 
         return ['total_teams' => $realTeams->count(), 'dispatched' => $dispatched, 'on_scene' => $onScene,
