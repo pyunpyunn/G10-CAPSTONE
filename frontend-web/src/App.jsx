@@ -155,6 +155,7 @@ const modulePages = [
     path: '/field-reports',
     title: 'Field Reports',
     summary: 'Review and manage saved operational records.',
+    navHidden: true,
   },
   {
     path: '/request-types',
@@ -361,7 +362,7 @@ function AuthRoutes() {
         <Route index element={<Navigate to={webHomeForUser(user)} replace />} />
         <Route path="dispatch/communication" element={<LazyPage page={{ path: '/dispatch/communication' }} />} />
         <Route path="rescue-management/new" element={<LazyPage page={{ path: '/dispatch/new' }} />} />
-        <Route path="rescue-management/:assignmentId/edit" element={<LazyPage page={{ path: '/dispatch/new' }} />} />
+        <Route path="rescue-management/:assignmentId/edit" element={<Navigate to="/rescue-management" replace />} />
         <Route path="dispatch/new" element={<LazyPage page={{ path: '/dispatch/new' }} />} />
         <Route path="rescuers/new" element={<LazyPage page={{ path: '/rescuers/new' }} />} />
         <Route path="rescuers" element={<GuardedRescuersPage />} />

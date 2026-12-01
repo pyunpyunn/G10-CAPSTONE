@@ -34,10 +34,13 @@ class DispatchPageViewsTest extends TestCase
         $query->shouldReceive('dispatches')->once()->andReturn(new LengthAwarePaginator([(object)[
             'assignment_id'=>12,'assignment_code'=>'DSP-12','team_name'=>'SAR','assigned_area'=>'A',
             'priority_level'=>'high','assigned_at'=>null,'updated_at'=>null,'status'=>'completed',
+            'team_code'=>'SAR','field_report_count'=>2,
         ]],1,20));
         $data=$this->service($query)->index(Request::create('/api/v1/dispatches','GET',['view'=>'management']))->getData(true)['data'];
         $this->assertSame(1,$data['dispatches']['meta']['total']);
         $this->assertSame('completed',$data['dispatches']['data'][0]['status']['key']);
+        $this->assertSame('SAR',$data['dispatches']['data'][0]['team_code']);
+        $this->assertSame(2,$data['dispatches']['data'][0]['field_report_count']);
         $this->assertSame([], $data['dispatches']['data'][0]['assigned_responders']);
         $this->assertArrayHasKey('last_updated_at', $data['dispatches']['data'][0]);
         $this->assertSame([], $data['filter_options']['teams']);
@@ -51,9 +54,12 @@ class DispatchPageViewsTest extends TestCase
         $row=(object)[
             'assignment_id'=>12,'assignment_code'=>'DSP-12','team_name'=>'SAR','assigned_area'=>'A',
             'priority_level'=>'high','assigned_at'=>null,'updated_at'=>'2026-11-22 11:57:00','status'=>'closed',
+            'team_code'=>'SAR','field_report_count'=>3,
             'route_notes'=>json_encode(['selected_responders'=>['Alex Responder','Sam Responder']]),
         ];
         $presented=(new RescueDispatchPresenter())->managementDispatch($row);
+        $this->assertSame('SAR',$presented['team_code']);
+        $this->assertSame(3,$presented['field_report_count']);
         $this->assertSame(['Alex Responder','Sam Responder'],$presented['assigned_responders']);
         $this->assertSame('Nov 22, 2026 11:57 AM',$presented['last_updated_at']);
         $this->assertSame('closed',$presented['status']['key']);

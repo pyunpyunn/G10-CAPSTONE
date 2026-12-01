@@ -29,10 +29,7 @@ export default function HouseholdReviewPage() {
   const page = Math.min(pageState.id === householdId ? pageState.page : 1, Math.max(1, Math.ceil(history.length / 5)))
   const context = new URLSearchParams(location.search)
   const dispatchId = context.get('dispatch_id')
-  const returnContext = new URLSearchParams()
-  if (/^DSP-\d+-\d+$/.test(context.get('dispatch_code') || '')) returnContext.set('dispatch_code', context.get('dispatch_code'))
-  if (/^\d+$/.test(context.get('responder_id') || '')) returnContext.set('responder_id', context.get('responder_id'))
-  const dispatchReturn = /^\d+$/.test(dispatchId || '') ? `/rescue-management/${dispatchId}/edit${returnContext.size ? `?${returnContext}` : ''}` : null
+  const dispatchReturn = /^\d+$/.test(dispatchId || '') ? '/rescue-management' : null
   const householdListPath = h?.sitio ? `/households/_household-list?${new URLSearchParams({ sitio_id: String(h.sitio.sitio_id), ...(h.purok_id ? { purok_id: String(h.purok_id) } : {}) })}` : '/households/_household-list'
   const returnTo = location.state?.returnTo?.startsWith('/households/_household-list') ? location.state.returnTo : householdListPath
   const coordinates = h?.location?.latitude != null && h?.location?.longitude != null ? `${h.location.latitude}, ${h.location.longitude}` : null

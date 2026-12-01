@@ -11,7 +11,7 @@ export default function RescueDispatchPage() {
   const { data, error: queryError, isLoading: loading, refetch } = useWorkspaceQuery({ view: 'overview' })
   const error = getDispatchErrorMessage(queryError)
   useEffect(() => { if (location.state?.selectedHousehold) navigate('/rescue-management/new', { replace: true, state: location.state }) }, [location.state, navigate])
-  return <ResponseOperationsLayout><section className="pg on">
+  return <ResponseOperationsLayout><section className="pg on dispatch-page">
     {error && <div className="form-error" role="alert">{error}<button className="bt" type="button" onClick={refetch}>Retry</button></div>}
     {loading && <div className="empty-reference" role="status">Loading communications...</div>}
     {!loading && data && <>

@@ -1,33 +1,125 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { CircleDot } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ResponseOperationsLayout } from '../components/ui/PageHeader'
 import { useWorkspaceQuery } from '../state/operationsApi'
-import PaginationBar from '../components/ui/PaginationBar'
-import Modal from '../components/ui/Modal'
-import DispatchStatusBadge from '../components/dispatch/DispatchStatusBadge'
+
+const memberStatusColumns = [
+  { key: 'safe', label: 'Safe', matches: ['safe', 'healthy', 'returned'] },
+  { key: 'evacuated', label: 'Evacuated', matches: ['evacuated', 'relocated'] },
+  { key: 'injured', label: 'Injured', matches: ['injured'] },
+  { key: 'missing', label: 'Missing', matches: ['missing'] },
+  { key: 'dead', label: 'Dead', matches: ['dead', 'deceased', 'fatal_case'] },
+]
 
 export default function FieldReportsPage() {
-  const [status, setStatus] = useState('all')
-  const [page, setPage] = useState(1)
-  const [selection, setSelected] = useState(null)
-  const { currentData: data, error: queryError, isFetching, isLoading } = useWorkspaceQuery({ view: 'reports', status, page, per_page: 20 })
+  const [searchParams] = useSearchParams()
+  const assignmentId = searchParams.get('assignment_id') || ''
+  const statusLogId = searchParams.get('status_log_id') || ''
+  return <FieldReportsContent key={`${assignmentId || 'all'}:${statusLogId}`} assignmentId={assignmentId} statusLogId={statusLogId} />
+}
+
+function FieldReportsContent({ assignmentId, statusLogId }) {
+  const navigate = useNavigate()
+  const { currentData: data, error: queryError, isFetching, isLoading } = useWorkspaceQuery({
+    view: 'reports', assignment_id: assignmentId || undefined,
+    status_log_id: statusLogId || undefined, per_page: 20,
+  }, { skip: !assignmentId && !statusLogId })
   const error = queryError?.message
   const loading = isLoading || (isFetching && !data)
   const reports = Array.isArray(data?.reports) ? data.reports : []
-  const selected = reports.find(row => row.status_log_id === selection?.status_log_id) || selection
-  const badge = (row) => <DispatchStatusBadge status={row.assignment_status} />
-  const location = (row) => row.latitude != null && row.longitude != null ? `${row.latitude}, ${row.longitude}` : null
-  const count = (value) => value == null ? 'Not reported' : Number(value)
-  const memberStatus = (member) => member.status_label || member.condition
-    || member.status_key?.replaceAll('_', ' ') || 'Not reported'
-  return <ResponseOperationsLayout active={2}><section className="pg on">
-    <div className="fb"><select aria-label="Dispatch status" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1) }}><option value="all">All dispatch statuses</option>{(data?.status_options || []).map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</select><button className="bt" type="button" onClick={() => { setStatus('all'); setPage(1) }}>Reset</button></div>
-    <div className="cd" style={{ flex: 1 }}><div className="tw">
-      {error ? <div className="form-error" role="alert">{error}</div> : loading ? <div className="empty-reference" role="status">Loading reports…</div> : !reports.length ? <div className="empty-reference">No reports</div> : <table><thead><tr><th>Submitted</th><th>Household</th><th>Dispatch status</th><th>Reporter</th><th>Notes</th><th>Geotag</th><th /></tr></thead><tbody>{reports.map((row) => <tr key={row.status_log_id} onClick={() => setSelected(row)}><td>{row.submitted_at || '—'}</td><td><Link onClick={(event) => event.stopPropagation()} to={`/households/${row.household_id}`}>{row.household_head_name || row.household_code || row.household_id}</Link> <span className="mu">{row.household_code || row.household_id}</span></td><td>{badge(row)}</td><td>{row.reporter_name || 'Not recorded'}</td><td><span className="nt" title={row.notes}>{row.notes?.split('\n')[0] || '—'}</span></td><td>{location(row) ? <span className="geo"><CircleDot size={10} />{location(row)}</span> : <span className="mu">No geotag</span>}</td><td><button className="lk" type="button" onClick={(event) => { event.stopPropagation(); setSelected(row) }}>View</button></td></tr>)}</tbody></table>}
-    </div><PaginationBar reference meta={data?.reports_meta || {}} onPageChange={setPage} label="reports" /></div>
-  </section>
-  <Modal className="reference-drawer" title={selected ? `${selected.household_head_name || 'Household'} · ${selected.household_code || selected.household_id}` : 'Report'} isOpen={Boolean(selected)} onClose={() => setSelected(null)}>
-    {selected && <dl className="dl"><dt>Dispatch status</dt><dd>{badge(selected)}</dd><dt>Household status</dt><dd>{selected.status_label || selected.status_key?.replaceAll('_', ' ') || 'Not reported'}</dd><dt>Submitted</dt><dd>{selected.submitted_at || 'Not recorded'}</dd><dt>Reporter</dt><dd>{selected.reporter_name || 'Not recorded'} <span className="mu">{selected.reporter_team_name ? `· ${selected.reporter_team_name}` : ''}</span></dd><dt>Property damage</dt><dd>{selected.property_damage?.replaceAll('_', ' ') || 'Not reported'}</dd><dt>Deaths</dt><dd>{count(selected.death_count)}</dd><dt>Injured</dt><dd>{count(selected.injured_count)}</dd><dt>Missing</dt><dd>{count(selected.missing_count)}</dd><dt>Member assessment</dt><dd className="assessment-detail">{selected.members?.length ? <ul className="assessment-members">{selected.members.map((member, index) => <li key={member.member_id || index}><span>{member.name || member.member_id || `Member ${index + 1}`}</span><strong>{memberStatus(member)}</strong></li>)}</ul> : <span className="mu">No individual assessments recorded</span>}</dd><dt>Household</dt><dd><Link to={`/households/${selected.household_id}`}>Open account →</Link></dd><dt>Notes</dt><dd className="nts">{selected.notes || 'No notes'}</dd></dl>}
-  </Modal></ResponseOperationsLayout>
+  const selected = statusLogId
+    ? reports.find((row) => String(row.status_log_id) === String(statusLogId))
+    : assignmentId && reports.length === 1 ? reports[0] : null
+  return <ResponseOperationsLayout active={2}><section className="pg on field-reports-page field-report-detail-page">
+    {selected ? <div className="field-report-sheet">
+      <div className="field-report-sheet-head">
+        <h1>{selected.household_name || selected.household_head_name || 'Household assessment'}</h1>
+        <div className="field-report-sheet-actions">
+          {selected.household_id && <Link className="field-report-sheet-button" to={`/households/${selected.household_id}`}>Open household record</Link>}
+          <button className="field-report-sheet-button" type="button" onClick={() => navigate('/rescue-management')}>Back to dispatches</button>
+        </div>
+      </div>
+
+      <div className="field-report-info" aria-label="Household details">
+        <ReportField className="field-report-info-address" label="Complete household address" value={selected.household_address || 'Address not recorded'} />
+        <ReportField label="Household status" value={selected.status_label || selected.status_key?.replaceAll('_', ' ')} />
+        <ReportField label="Updated by" value={selected.reporter_name} />
+        <ReportField label="Last updated" value={formatReportTimestamp(selected.submitted_at)} />
+      </div>
+
+      <h3 className="field-report-section-title">Household status</h3>
+      <div className="field-report-table-wrap">
+        <table className="field-report-table field-report-member-table">
+          <caption>Household member status by category</caption>
+          <colgroup>
+            <col className="field-report-member-col" />
+            {memberStatusColumns.map(({ key }) => <col key={key} className="field-report-status-col" />)}
+            <col className="field-report-other-col" />
+          </colgroup>
+          <thead><tr><th scope="col">Member</th>{memberStatusColumns.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}<th scope="col">Others</th></tr></thead>
+          <tbody>{selected.members?.length ? selected.members.map((member, index) => {
+            const status = normalizedMemberStatus(member)
+            return <tr key={member.member_id || index}>
+              <td>{member.name || member.member_id || `Member ${index + 1}`}</td>
+              {memberStatusColumns.map(({ key, label, matches }) => {
+                const active = matches.includes(status)
+                return <td key={key} className={active ? 'n' : ''} aria-label={`${label}: ${active ? 'yes' : 'no'}`}>{active ? '1' : '0'}</td>
+              })}
+              <td className="field-report-other-value">{status ? '—' : formatMemberStatus(member)}</td>
+            </tr>
+          }) : <tr><td className="empty" colSpan={memberStatusColumns.length + 2}>No individual member assessments were recorded.</td></tr>}</tbody>
+        </table>
+      </div>
+
+      <h3 className="field-report-section-title">Household’s property damage</h3>
+      <div className="field-report-table-wrap">
+        <table className="field-report-table field-report-property-table">
+          <thead><tr><th>Recorded category</th><th>Recorded assessment</th></tr></thead>
+          <tbody>{[
+            ['Incident type', selected.incident_type_other || formatOptionalValue(selected.incident_type)],
+            ['Property damage', selected.property_damage_label || formatOptionalValue(selected.property_damage)],
+          ].filter(([, value]) => value).map(([category, value]) => <tr key={category}><td>{category}</td><td>{value}</td></tr>)}
+            {!selected.incident_type && !selected.incident_type_other && !selected.property_damage && !selected.property_damage_label && <tr><td className="empty" colSpan={2}>No property damage recorded.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 className="field-report-section-title">Additional notes</h3>
+      <div className="field-report-notes">{selected.notes || 'No additional notes.'}</div>
+    </div> : <div className="field-report-sheet field-report-empty-state" role={error ? 'alert' : 'status'}>
+      {error ? error : loading ? 'Loading field report…' : 'Open a specific field report from a dispatch to view its assessment.'}
+    </div>}
+  </section></ResponseOperationsLayout>
+}
+
+function ReportField({ label, value, className = '' }) {
+  return <label className={`field-report-info-field ${className}`}>
+    <span>{label}</span>
+    <input readOnly value={value || 'Not recorded'} />
+  </label>
+}
+
+function normalizedMemberStatus(member) {
+  const key = String(member.status_key || member.condition || member.status_label || '')
+    .trim().toLowerCase().replaceAll(' ', '_')
+  return memberStatusColumns.find(({ matches }) => matches.includes(key))?.key || ''
+}
+
+function formatMemberStatus(member) {
+  return member.status_label || member.condition || formatValue(member.status_key) || 'Not reported'
+}
+
+function formatValue(value) {
+  return value ? String(value).replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Not reported'
+}
+
+function formatOptionalValue(value) {
+  return value ? formatValue(value) : ''
+}
+
+function formatReportTimestamp(value) {
+  if (!value) return 'Not recorded'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? 'Not recorded'
+    : new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }

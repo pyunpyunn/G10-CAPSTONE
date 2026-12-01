@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { X, ArrowRight } from 'lucide-react'
 import { completeDispatch, createDispatch, getDispatchDashboard, getDispatch, getSitioPriorities, updateDispatch } from '../api/dispatchApi'
+import { ResponseOperationsLayout } from '../components/ui/PageHeader'
 import DispatchModalForm from '../components/dispatch/DispatchModalForm'
 import RescueManagementPage from './RescueManagementPage'
 import { useModuleData } from '../utils/useModuleData'
@@ -27,13 +28,21 @@ export default function NewDispatchPage() {
     document.addEventListener('keydown', keyboard)
     return () => document.removeEventListener('keydown', keyboard)
   }, [close])
+  if (id) return <ResponseOperationsLayout active={2}><section className="pg on dispatch-editor-page">
+    {loading || error
+      ? <div className="md dispatch-editor-full-page">
+        <div className="mh2"><h3>Update Dispatch Assignment</h3><span className="sp" /><button className="x" type="button" aria-label="Back to dispatches" onClick={close}><X size={16} /></button></div>
+        <div className="as">{loading ? <div className="empty-reference">Loading assignment…</div> : <div className="form-error" role="alert">{error}<button className="bt" type="button" onClick={refresh}>Retry</button></div>}</div>
+      </div>
+      : <AssignmentEditor key={`${id}-${location.key}`} workspace={data.workspace} groups={data.groups} detail={data.detail} initialSitio={initialSitio} initialHousehold={location.state?.selectedHousehold} close={close} fullPage />}
+  </section></ResponseOperationsLayout>
   return <><RescueManagementPage />{createPortal(<div className="ro-reference ro-overlay" onClick={(event) => { if (event.currentTarget === event.target) close() }}>
     {loading || error ? <div className="md"><div className="mh2"><h3>{id ? 'Update Dispatch' : 'New Dispatch'}</h3><span className="sp" /><button className="x" type="button" aria-label="Close assignment editor" onClick={close}><X size={16} /></button></div><div className="as">{loading ? <div className="empty-reference">Loading assignment…</div> : <div className="form-error" role="alert">{error}<button className="bt" type="button" onClick={refresh}>Retry</button></div>}</div></div>
       : <AssignmentEditor key={`${id || 'new'}-${location.key}`} workspace={data.workspace} groups={data.groups} detail={data.detail} initialSitio={initialSitio} initialHousehold={location.state?.selectedHousehold} close={close} />}
   </div>, document.body)}</>
 }
 
-function AssignmentEditor({ workspace, groups, detail, initialSitio, initialHousehold, close }) {
+function AssignmentEditor({ workspace, groups, detail, initialSitio, initialHousehold, close, fullPage = false }) {
   const dispatch = detail?.dispatch
   const [groupId, setGroupId] = useState(initialSitio ? `sitio:${initialSitio}` : groups.find((group) => group.cards.some((card) => card.households?.some((household) => String(household.household_id) === String(initialHousehold?.household_id))))?.id || groups[0]?.id || '')
   const [selections, setSelections] = useState({})
@@ -111,7 +120,7 @@ function AssignmentEditor({ workspace, groups, detail, initialSitio, initialHous
     } catch (failure) { setError(getSaveMessage(failure)) }
     finally { setSaving(false) }
   }
-  return <div className="md" role="dialog" aria-modal="true" aria-label={dispatch ? 'Update Dispatch Assignment' : 'New Dispatch'}>
+  return <div className={`md${fullPage ? ' dispatch-editor-full-page' : ''}`} role={fullPage ? undefined : 'dialog'} aria-modal={fullPage ? undefined : true} aria-label={fullPage ? undefined : dispatch ? 'Update Dispatch Assignment' : 'New Dispatch'}>
     <div className="mh2"><h3>{dispatch?.assignment_code || 'New Dispatch'}</h3>{dispatch && <div className="ln"><span>Area <b>{dispatch.assigned_area}</b></span><span>Team <b>{dispatch.team_name}</b></span><span>Households <b>{dispatch.households_to_cover}</b></span></div>}<span className="sp" /><button className="x" type="button" disabled={saving} aria-label="Close assignment editor" onClick={close}><X size={16} /></button></div>
     <form className="editor-form" onSubmit={submit}>
       <DispatchModalForm editingDispatch={dispatch} groups={groups} group={group} coverage={coverage} sitioCoverage={workspace?.sitio_coverage || []} onAddTeam={() => { setAdditionalFor(groupId); setSelections({}); setTeamId('') }} allowAssignment={allowAssignment} onGroupChange={(id) => { setGroupId(id); setAdditionalFor(null); setTeamId(''); setSelections({}); setError('') }} selections={selections} teamId={teamId} onTeamChange={(team) => { setTeamId(team); setSelections({}); setError('') }} onMemberChange={(id, member) => setSelections((current) => { const selectedMembers = current[id] || []; const responderId = String(member); return selectedMembers.includes(responderId) ? current : { ...current, [id]:[...selectedMembers, responderId] } })} householdPlans={householdPlans} plans={plans} teams={workspace?.teams || []} responders={workspace?.responders || []} dispatches={workspace?.active_dispatches || []} coveredHouseholds={detail?.covered_households || []} form={form} setForm={setForm} error={error || (coverageMissing ? 'Rescue coverage could not be verified. Refresh before dispatching.' : initialSitio && !group ? 'The selected sitio is unavailable. Select another sitio explicitly to continue.' : '')} saving={saving} closed={closed} syncing={syncing} onSync={syncOutcomes} onAutoAssign={autoAssign} hasActiveEvent={Boolean(workspace?.active_event)} />
