@@ -29,16 +29,35 @@ class DispatchPageViewsTest extends TestCase
     {
         $query=$this->query();
         $query->shouldNotReceive('teamCards'); $query->shouldNotReceive('responders');
+        $query->shouldReceive('summary')->once()->with('EV-1')->andReturn(['status_counts'=>[]]);
+        $query->shouldReceive('managementFilterOptions')->once()->with('EV-1')->andReturn(['teams'=>[],'areas'=>[],'priorities'=>[]]);
         $query->shouldReceive('dispatches')->once()->andReturn(new LengthAwarePaginator([(object)[
             'assignment_id'=>12,'assignment_code'=>'DSP-12','team_name'=>'SAR','assigned_area'=>'A',
-            'priority_level'=>'high','assigned_at'=>null,'status'=>'completed',
+            'priority_level'=>'high','assigned_at'=>null,'updated_at'=>null,'status'=>'completed',
         ]],1,20));
         $data=$this->service($query)->index(Request::create('/api/v1/dispatches','GET',['view'=>'management']))->getData(true)['data'];
         $this->assertSame(1,$data['dispatches']['meta']['total']);
         $this->assertSame('completed',$data['dispatches']['data'][0]['status']['key']);
+        $this->assertSame([], $data['dispatches']['data'][0]['assigned_responders']);
+        $this->assertArrayHasKey('last_updated_at', $data['dispatches']['data'][0]);
+        $this->assertSame([], $data['filter_options']['teams']);
         $this->assertArrayNotHasKey('route_notes',$data['dispatches']['data'][0]);
         $this->assertArrayNotHasKey('risk_areas',$data);
         $this->assertArrayNotHasKey('teams',$data);
+    }
+
+    public function test_management_presenter_exposes_selected_responders_and_update_time_without_route_metadata(): void
+    {
+        $row=(object)[
+            'assignment_id'=>12,'assignment_code'=>'DSP-12','team_name'=>'SAR','assigned_area'=>'A',
+            'priority_level'=>'high','assigned_at'=>null,'updated_at'=>'2026-11-22 11:57:00','status'=>'closed',
+            'route_notes'=>json_encode(['selected_responders'=>['Alex Responder','Sam Responder']]),
+        ];
+        $presented=(new RescueDispatchPresenter())->managementDispatch($row);
+        $this->assertSame(['Alex Responder','Sam Responder'],$presented['assigned_responders']);
+        $this->assertSame('Nov 22, 2026 11:57 AM',$presented['last_updated_at']);
+        $this->assertSame('closed',$presented['status']['key']);
+        $this->assertArrayNotHasKey('route_notes',$presented);
     }
     public function test_overview_combines_priorities_and_summary_without_loading_hidden_panel_data(): void
     {
