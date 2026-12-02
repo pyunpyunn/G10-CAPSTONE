@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { MobileLeafletMap } from '@/components/MobileLeafletMap.native';
 import { palette, radius, spacing } from '@/constants/resqTheme';
 import { HouseholdEmpty, HouseholdSection } from './HouseholdUI';
@@ -345,7 +346,12 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
           <>
             <View style={styles.selectedMain}>
               <View style={styles.selectedIcon}>
-                <MaterialCommunityIcons name={centerIcon(selectedCenter)} size={28} color={palette.navActive} />
+                <CenterTypeIcon
+                  icon={centerIcon(selectedCenter)}
+                  size={34}
+                  color={palette.navActive}
+                  backgroundColor={palette.card}
+                />
               </View>
               <View style={styles.selectedTitleBlock}>
                 <Text style={styles.centerTitle}>{selectedCenter.name}</Text>
@@ -398,6 +404,15 @@ export function HouseholdRouteScreen({ geotag, evacuationCenters, active = true 
             accessibilityLabel="Choose evacuation center"
             showLabel={false}
             highlightSelectedOption
+            highlightedOptionIconSize={34}
+            renderHighlightedOptionIcon={(icon, isSelected) => (
+              <CenterTypeIcon
+                icon={icon}
+                size={34}
+                color={isSelected ? palette.card : palette.navActive}
+                backgroundColor={isSelected ? palette.nav : palette.secondary}
+              />
+            )}
             triggerTone="nav"
             triggerLabel="Vacant evacuation centers"
             triggerVariant="trustedAction"
@@ -439,6 +454,63 @@ function centerIcon(center: any): keyof typeof MaterialCommunityIcons.glyphMap {
   if (type.includes('gymnasium') || type.includes('covered court')) return 'home-city';
 
   return 'domain';
+}
+
+function CenterTypeIcon({
+  icon,
+  size,
+  color,
+  backgroundColor,
+}: {
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  size: number;
+  color: string;
+  backgroundColor: string;
+}) {
+  if (icon === 'school') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 48 48">
+        <Rect x={23} y={2} width={2} height={10} fill={color} />
+        <Path d="M25 2H33.5A1.5 1.5 0 0 1 35 3.5V6.5A1.5 1.5 0 0 1 33.5 8H25Z" fill={color} />
+        <Path d="M2 28L5.3 20H14L24 12L34 20H42.7L46 28H32L24 21.5L16 28Z" fill={color} />
+        <Path d="M6 28H16L24 21.5L32 28H42V43H28V33H20V43H6Z" fill={color} />
+        <Rect x={9} y={31} width={5} height={3} rx={0.5} fill={backgroundColor} />
+        <Rect x={9} y={36} width={5} height={3} rx={0.5} fill={backgroundColor} />
+        <Rect x={9} y={40} width={5} height={2} rx={0.5} fill={backgroundColor} />
+        <Rect x={34} y={31} width={5} height={3} rx={0.5} fill={backgroundColor} />
+        <Rect x={34} y={36} width={5} height={3} rx={0.5} fill={backgroundColor} />
+        <Rect x={34} y={40} width={5} height={2} rx={0.5} fill={backgroundColor} />
+        <Rect x={3} y={44} width={42} height={2} fill={color} />
+      </Svg>
+    );
+  }
+
+  if (icon === 'home-city') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 48 48">
+        <Path
+          d="M4 23C11 7 37 7 44 23"
+          fill="none"
+          stroke={color}
+          strokeWidth={2.8}
+          strokeLinecap="round"
+        />
+        <Rect x={8} y={22} width={32} height={14} fill={color} />
+        <Rect x={10} y={24} width={2.5} height={1.5} fill={backgroundColor} />
+        <Rect x={14} y={24} width={2.5} height={1.5} fill={backgroundColor} />
+        <Rect x={18} y={24} width={2.5} height={1.5} fill={backgroundColor} />
+        <Rect x={22.75} y={24} width={2.5} height={1.5} fill={backgroundColor} />
+        <Rect x={27.5} y={24} width={2.5} height={1.5} fill={backgroundColor} />
+        <Rect x={31.5} y={24} width={2.5} height={1.5} fill={backgroundColor} />
+        <Rect x={35.5} y={24} width={2.5} height={1.5} fill={backgroundColor} />
+        <Rect x={21} y={28} width={6} height={8} fill={backgroundColor} />
+        <Path d="M24 28V36" stroke={color} strokeWidth={0.8} />
+        <Rect x={7} y={37} width={34} height={1.5} fill={color} />
+      </Svg>
+    );
+  }
+
+  return <MaterialCommunityIcons name={icon} size={size} color={color} />;
 }
 
 function getCenterTravelMetrics(
