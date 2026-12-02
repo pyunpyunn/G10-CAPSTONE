@@ -7,6 +7,13 @@ import MapView, { Circle, Marker, Polyline } from 'react-native-maps';
 import { api } from '@/api/client';
 import { palette, radius, spacing } from '@/constants/resqTheme';
 import { rankEvacuationCenters } from '@/utils/routeGeometry';
+import {
+  EvacuationCenterDetailsCard,
+  EvacuationCenterTypeIcon,
+  getEvacuationCenterIcon,
+  getEvacuationCenterRoadDistanceKm,
+  getEvacuationCenterTravelMetrics,
+} from './EvacuationCenterDetailsCard';
 import { ActionButton, EmptyState, RescuerSelect, SectionHeader } from './RescuerUI';
 
 type RescueMapProps = {
@@ -47,6 +54,12 @@ export function RescueMapScreen({ assignments, evacuationCenters = [], activeAss
   const nearestCenter = centerDistances[0]?.center || null;
   const selectedCenter = visibleCenters.find((center) => String(center.evacuation_center_id || center.center_id) === selectedCenterId)
     || nearestCenter || visibleCenters[0] || null;
+  const selectedCenterKey = String(selectedCenter?.evacuation_center_id || selectedCenter?.center_id || '');
+  const selectedCenterDistance = centerDistances.find(({ center }) =>
+    String(center.evacuation_center_id || center.center_id) === selectedCenterKey
+  )?.distanceMeters;
+  const selectedRoadRoute = roadRoute?.centerId === selectedCenterKey ? roadRoute : null;
+  const selectedRoadDistanceKm = getEvacuationCenterRoadDistanceKm(selectedRoadRoute);
   const mapAssignment = selectedAssignment || activeAssignment;
   const routeCoordinates = useMemo(() => normalizeRoute(mapAssignment?.route?.coordinates), [mapAssignment?.route?.coordinates]);
   const trailCoordinates = useMemo(() => normalizeRoute(mapAssignment?.route?.trail_coordinates), [mapAssignment?.route?.trail_coordinates]);
@@ -209,15 +222,35 @@ export function RescueMapScreen({ assignments, evacuationCenters = [], activeAss
         {visibleCenters.length ? (
           <RescuerSelect
             title="Select evacuation center"
-            placeholder="Select evacuation center"
-            options={visibleCenters.map((center) => ({
-              key: String(center.evacuation_center_id || center.center_id),
-              label: center.name || center.center_name || 'Evacuation center',
-            }))}
+            placeholder="Vacant evacuation centers"
+            options={(centerDistances.length ? centerDistances : visibleCenters.map((center) => ({ center, distanceMeters: null }))).map(({ center, distanceMeters }) => {
+              const centerKey = String(center.evacuation_center_id || center.center_id);
+              const centerRoute = roadRoute?.centerId === centerKey ? roadRoute : null;
+
+              return {
+                key: centerKey,
+                label: center.name || center.center_name || 'Evacuation center',
+                icon: getEvacuationCenterIcon(center),
+                ...getEvacuationCenterTravelMetrics(distanceMeters, getEvacuationCenterRoadDistanceKm(centerRoute)),
+              };
+            })}
             value={selectedCenterId || String(selectedCenter?.evacuation_center_id || selectedCenter?.center_id || '')}
             onChange={setSelectedCenterId}
             accessibilityLabel="Choose evacuation center"
             showLabel={false}
+            highlightSelectedOption
+            highlightedOptionIconSize={34}
+            renderHighlightedOptionIcon={(icon, isSelected) => (
+              <EvacuationCenterTypeIcon
+                icon={icon}
+                size={34}
+                color={isSelected ? palette.card : palette.navActive}
+                backgroundColor={isSelected ? palette.nav : palette.secondary}
+              />
+            )}
+            triggerTone="nav"
+            triggerLabel="Vacant evacuation centers"
+            triggerVariant="trustedAction"
           />
         ) : null}
         {position ? (
@@ -241,16 +274,16 @@ export function RescueMapScreen({ assignments, evacuationCenters = [], activeAss
                 onPress={() => { setSelectedCenterId(''); setRoadRoute(null); }}
               />
             ) : null}
-            {roadRoute?.centerId === String(selectedCenter?.evacuation_center_id || selectedCenter?.center_id)
-              && Number.isFinite(Number(roadRoute.distance_km ?? roadRoute.distance_m / 1000)) ? (
-                <Text style={styles.routeInfoText}>
-                  Road route: {Number(roadRoute.distance_km ?? roadRoute.distance_m / 1000).toFixed(1)} km
-                </Text>
-              ) : null}
           </>
         ) : <Text style={styles.routeInfoText}>Follow GPS to calculate distances to mapped evacuation centers.</Text>}
         {routeLoading ? <Text style={styles.routeInfoText}>Loading road route...</Text> : null}
         {routeError ? <Text style={styles.errorText}>{routeError}</Text> : null}
+
+        <EvacuationCenterDetailsCard
+          center={selectedCenter}
+          straightLineDistanceKm={selectedCenterDistance == null ? null : selectedCenterDistance / 1000}
+          roadDistanceKm={selectedRoadDistanceKm}
+        />
 
         <MapView style={styles.map} region={mapRegion}>
           {routeCoordinates.length >= 2 ? (

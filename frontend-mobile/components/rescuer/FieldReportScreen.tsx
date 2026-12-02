@@ -6,6 +6,9 @@ import { palette, radius, spacing } from '@/constants/resqTheme';
 import { ActionButton, SectionHeader } from './RescuerUI';
 import { ReportSelect, type ReportOption } from './ReportSelect';
 
+type ReportCountKey = 'death_count' | 'injured_count' | 'missing_count';
+type ReportCounts = Partial<Record<ReportCountKey, number>>;
+
 export function FieldReportScreen({ reports, assignmentId, householdId, onSubmitReport, onCorrectReport, onCompleteHousehold }: {
   reports: any[]; assignmentId: number; householdId: string; onSubmitReport: (payload: any) => Promise<number>;
   onCorrectReport: (reportId: number, payload: any) => Promise<void>; onCompleteHousehold?: () => void;
@@ -17,7 +20,7 @@ export function FieldReportScreen({ reports, assignmentId, householdId, onSubmit
   const [damageOptions, setDamageOptions] = useState<ReportOption[]>([]);
   const [damage, setDamage] = useState('');
   const [notes, setNotes] = useState('');
-  const [counts, setCounts] = useState<Partial<Record<'death_count' | 'injured_count' | 'missing_count', number>>>({});
+  const [counts, setCounts] = useState<ReportCounts>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,16 +35,30 @@ export function FieldReportScreen({ reports, assignmentId, householdId, onSubmit
     const option = statusOptions.find(item => item.key === member.statusKey);
     return unsafeStatuses.includes(member.statusKey) || option?.counts_as_death || option?.counts_as_injury;
   });
-  const deathCount = hasUnsafeReport ? counts.death_count ?? members.filter(member => statusOptions.find(option => option.key === member.statusKey)?.counts_as_death).length : 0;
-  const injuredCount = hasUnsafeReport ? counts.injured_count ?? members.filter(member => statusOptions.find(option => option.key === member.statusKey)?.counts_as_injury).length : 0;
+  function getReportedCounts(source: ReportCounts) {
+    if (!hasUnsafeReport) return { death_count: 0, injured_count: 0, missing_count: 0 };
+    return {
+      death_count: source.death_count ?? members.filter(member => statusOptions.find(option => option.key === member.statusKey)?.counts_as_death).length,
+      injured_count: source.injured_count ?? members.filter(member => statusOptions.find(option => option.key === member.statusKey)?.counts_as_injury).length,
+      missing_count: source.missing_count ?? members.filter(member => member.statusKey === 'missing').length,
+    };
+  }
+  const { death_count: deathCount, injured_count: injuredCount, missing_count: missingCount } = getReportedCounts(counts);
+  const reportedTotal = deathCount + injuredCount + missingCount;
+  const householdMemberLimit = members.length;
 
-  const missingCount = hasUnsafeReport ? counts.missing_count ?? members.filter(member => member.statusKey === 'missing').length : 0;
-  function countControls(key: 'death_count' | 'injured_count' | 'missing_count', label: string, value: number) {
+  function countControls(key: ReportCountKey, label: string, value: number) {
     return <View style={styles.counterControls}>{([-1, 1] as const).map(delta => <Pressable key={delta}
       accessibilityRole="button" accessibilityLabel={`${delta < 0 ? 'Decrease' : 'Increase'} ${label.toLowerCase()}`}
-      disabled={fieldsDisabled || !hasUnsafeReport || (delta < 0 && value === 0) || (delta > 0 && value >= 4294967295)}
-      onPress={() => setCounts(current => ({ ...current, [key]: Math.max(0, Math.min(4294967295, (current[key] ?? value) + delta)) }))}
-      style={[styles.counterButton, (fieldsDisabled || !hasUnsafeReport || (delta < 0 && value === 0)) && { opacity: 0.4 }]}><Text style={styles.counterText}>{delta < 0 ? '-' : '+'}</Text></Pressable>)}</View>;
+      disabled={fieldsDisabled || !hasUnsafeReport || (delta < 0 && value === 0) || (delta > 0 && reportedTotal >= householdMemberLimit)}
+      onPress={() => setCounts(current => {
+        const currentCounts = getReportedCounts(current);
+        const currentTotal = currentCounts.death_count + currentCounts.injured_count + currentCounts.missing_count;
+        if (delta > 0 && currentTotal >= householdMemberLimit) return current;
+        const nextValue = Math.max(0, currentCounts[key] + delta);
+        return { ...current, [key]: delta > 0 ? Math.min(householdMemberLimit, nextValue) : nextValue };
+      })}
+      style={[styles.counterButton, (fieldsDisabled || !hasUnsafeReport || (delta < 0 && value === 0) || (delta > 0 && reportedTotal >= householdMemberLimit)) && { opacity: 0.4 }]}><Text style={styles.counterText}>{delta < 0 ? '-' : '+'}</Text></Pressable>)}</View>;
   }
   function countTile(label: string, key: 'death_count' | 'injured_count' | 'missing_count', value: number, tone: 'danger' | 'warning') {
     return <View key={key} style={styles.countTile}>
@@ -109,10 +126,13 @@ export function FieldReportScreen({ reports, assignmentId, householdId, onSubmit
       </View>)}
     </View>
     {household && <><View style={styles.card}><SectionHeader title="Property damage" /><ReportSelect label="Damage level" value={damage} options={damageOptions} onChange={setDamage} disabled={fieldsDisabled} />{!damageOptions.length && <Text style={styles.error}>Damage levels are unavailable.</Text>}</View>
-      <View style={styles.counts}>
-        {countTile('Deaths', 'death_count', deathCount, 'danger')}
-        {countTile('Injured', 'injured_count', injuredCount, 'warning')}
-        {countTile('Missing', 'missing_count', missingCount, 'warning')}
+      <View style={styles.countSection}>
+        <Text style={styles.countSummary}>Total reported individuals: {reportedTotal} / {householdMemberLimit}</Text>
+        <View style={styles.counts}>
+          {countTile('Deaths', 'death_count', deathCount, 'danger')}
+          {countTile('Injured', 'injured_count', injuredCount, 'warning')}
+          {countTile('Missing', 'missing_count', missingCount, 'warning')}
+        </View>
       </View>
       <View style={styles.card}><SectionHeader title="Notes (optional)" /><TextInput accessibilityLabel="Notes for HQ" style={styles.input} value={notes} onChangeText={setNotes} editable={!fieldsDisabled} multiline maxLength={2000} textAlignVertical="top" />
         {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -128,6 +148,7 @@ const styles = StyleSheet.create({
   columns: { flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }, columnLabel: { flex: 1, minWidth: 0, color: palette.textSoft, fontSize: 12 },
   member: { flexDirection: 'row', alignItems: 'center', paddingTop: spacing.sm, gap: 8, borderTopWidth: 1, borderColor: palette.border }, memberPhotoSlot: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }, memberPhoto: { width: 36, height: 36, borderRadius: 18 }, memberName: { flex: 1, minWidth: 0, color: palette.text, fontSize: 15, fontWeight: '600' }, selectColumn: { flex: 1, minWidth: 0 },
   counterControls: { flexDirection: 'row', gap: 3 }, counterButton: { width: 28, height: 34, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: palette.border, borderRadius: radius.sm }, counterText: { color: palette.text, fontSize: 18, fontWeight: '700' },
+  countSection: { gap: spacing.xs }, countSummary: { color: palette.textSoft, fontSize: 12, fontWeight: '700' },
   counts: { flexDirection: 'row', flexWrap: 'nowrap', gap: spacing.xs }, countTile: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: palette.border, borderRadius: radius.md, padding: spacing.sm, backgroundColor: palette.card, gap: spacing.sm }, countLabel: { color: palette.textSoft, fontSize: 10, fontWeight: '800', textTransform: 'uppercase' }, countValueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 }, countValue: { fontSize: 22, fontWeight: '900' }, countDanger: { color: palette.unsafe }, countWarning: { color: '#9a6700' },
   input: { minHeight: 78, borderWidth: 1, borderColor: palette.borderStrong, borderRadius: radius.md, padding: spacing.sm, color: palette.text, backgroundColor: palette.page }, error: { color: palette.unsafe, fontSize: 13 },
 });
