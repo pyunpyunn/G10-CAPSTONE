@@ -286,7 +286,6 @@ export default function RequestTypesPage() {
         isOpen={isDeclareModalOpen}
         onClose={() => setIsDeclareModalOpen(false)}
         onSuccess={handleDeclareSuccess}
-        categories={categories}
       />
 
       {/* Interactive Resource Request Modal */}

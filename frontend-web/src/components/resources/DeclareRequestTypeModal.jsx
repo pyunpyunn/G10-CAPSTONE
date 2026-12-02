@@ -11,12 +11,10 @@ export default function DeclareRequestTypeModal({
   isOpen,
   onClose,
   onSuccess,
-  categories = [],
 }) {
   const [formData, setFormData] = useState({
     name: '',
     category: '',
-    custom_category: '',
     unit_type: '',
     type: 'consumable',
     quantity: '',
@@ -28,11 +26,6 @@ export default function DeclareRequestTypeModal({
   const [error, setError] = useState(null)
 
   if (!isOpen) return null
-
-  // Filter out meta "all" entry and get unique, valid category items from database
-  const dbCategories = (categories || []).filter(
-    (c) => c && c.key !== 'all' && Boolean(c.label || c.category)
-  )
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -51,13 +44,10 @@ export default function DeclareRequestTypeModal({
       errors.name = 'Please provide a resource name.'
     }
 
-    const effectiveCategory =
-      formData.category === '__custom__' || !formData.category
-        ? formData.custom_category.trim()
-        : formData.category.trim()
+    const effectiveCategory = formData.category.trim()
 
     if (!effectiveCategory) {
-      errors.category = 'Please select or enter a resource type.'
+      errors.category = 'Please enter a resource type.'
     }
 
     if (formData.quantity !== '' && (isNaN(Number(formData.quantity)) || Number(formData.quantity) < 0)) {
@@ -90,7 +80,6 @@ export default function DeclareRequestTypeModal({
       setFormData({
         name: '',
         category: '',
-        custom_category: '',
         unit_type: '',
         type: 'consumable',
         quantity: '',
@@ -169,55 +158,15 @@ export default function DeclareRequestTypeModal({
                 <label htmlFor="field-category">
                   Resource Type <span className="req-star">*</span>
                 </label>
-                {dbCategories.length > 0 ? (
-                  <>
-                    <div className="select-placeholder-wrap">
-                      <select
-                        id="field-category"
-                        name="category"
-                        value={formData.category}
-                        onChange={handleChange}
-                        className={`form-control ${fieldErrors.category ? 'is-invalid' : ''}`}
-                      >
-                        <option value="" hidden style={{ display: 'none' }} />
-                        {dbCategories.map((c) => (
-                          <option key={c.key} value={c.category || c.label}>
-                            {c.label || c.category}
-                          </option>
-                        ))}
-                        <option value="__custom__">+ Enter new resource type...</option>
-                      </select>
-                      {!formData.category && (
-                        <span className="select-placeholder-text" aria-hidden="true">
-                          Select resource type
-                        </span>
-                      )}
-                    </div>
-
-                    {formData.category === '__custom__' && (
-                      <input
-                        type="text"
-                        name="custom_category"
-                        placeholder="Type resource type name"
-                        value={formData.custom_category}
-                        onChange={handleChange}
-                        className={`form-control ${fieldErrors.category ? 'is-invalid' : ''}`}
-                        style={{ marginTop: '6px' }}
-                        autoFocus
-                      />
-                    )}
-                  </>
-                ) : (
-                  <input
-                    id="field-category"
-                    name="custom_category"
-                    type="text"
-                    placeholder="e.g. Food & Water, Medical Supplies, Rescue Equipment"
-                    value={formData.custom_category}
-                    onChange={handleChange}
-                    className={`form-control ${fieldErrors.category ? 'is-invalid' : ''}`}
-                  />
-                )}
+                <input
+                  id="field-category"
+                  name="category"
+                  type="text"
+                  placeholder="e.g. Food & Water, Medical Supplies, Rescue Equipment"
+                  value={formData.category}
+                  onChange={handleChange}
+                  className={`form-control ${fieldErrors.category ? 'is-invalid' : ''}`}
+                />
                 {fieldErrors.category && (
                   <span className="field-error-text">
                     <AlertCircle size={12} /> {fieldErrors.category}
