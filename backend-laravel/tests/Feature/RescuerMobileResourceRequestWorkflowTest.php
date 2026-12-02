@@ -39,6 +39,10 @@ class RescuerMobileResourceRequestWorkflowTest extends TestCase
             $table->string('validation_status')->nullable();
             $table->timestamps();
         });
+        Schema::create('evacuation_centers', function (Blueprint $table): void {
+            $table->string('evacuation_center_id')->primary();
+            $table->string('name');
+        });
         Schema::create('resource_request_status', function (Blueprint $table): void {
             $table->increments('status_id');
             $table->string('status_key');
@@ -48,6 +52,9 @@ class RescuerMobileResourceRequestWorkflowTest extends TestCase
             $table->string('urgency_key');
         });
 
+        DB::table('evacuation_centers')->insert([
+            ['evacuation_center_id' => 'EC-2026-001', 'name' => 'Mambaling Barangay Hall'],
+        ]);
         DB::table('resource_request_status')->insert([
             ['status_id' => 1, 'status_key' => 'needs_validation'],
             ['status_id' => 2, 'status_key' => 'cancelled'],
@@ -59,12 +66,12 @@ class RescuerMobileResourceRequestWorkflowTest extends TestCase
         ]);
     }
 
-    public function test_store_keeps_success_contract_and_persists_the_composed_location(): void
+    public function test_store_keeps_success_contract_and_persists_evacuation_center_and_clean_description(): void
     {
         $userId = 'USR-RESCUER-TEST-1';
         DB::table('users')->insert(['user_id' => $userId]);
         $request = Request::create('/api/v1/rescuer/resource-requests', 'POST', [
-            'location' => 'Zone 2',
+            'evacuation_center_id' => 'EC-2026-001',
             'category' => 'resource',
             'resource_type' => 'Water',
             'item_name' => 'Drinking water',
@@ -92,19 +99,21 @@ class RescuerMobileResourceRequestWorkflowTest extends TestCase
             'request_id' => $requestId,
             'request_source' => 'rescuer_mobile',
             'category' => 'resource',
+            'evacuation_center_id' => 'EC-2026-001',
+            'destination' => 'Mambaling Barangay Hall',
             'requested_by' => $userId,
             'resource_type' => 'Water',
             'urgency_id' => 3,
             'status_id' => 1,
             'validation_status' => 'needs_validation',
-            'description' => "Location: Zone 2\nFamily supply",
+            'description' => 'Family supply',
         ]);
     }
 
     public function test_store_accepts_personnel_request_without_cluster_or_need_type(): void
     {
         $request = Request::create('/api/v1/rescuer/resource-requests', 'POST', [
-            'location' => 'Zone 2',
+            'evacuation_center_id' => 'EC-2026-001',
             'category' => 'personnel',
             'resource_type' => 'Personnel',
             'item_name' => 'Search and rescue team',
@@ -120,11 +129,12 @@ class RescuerMobileResourceRequestWorkflowTest extends TestCase
         $this->assertDatabaseHas('resource_requests', [
             'request_id' => $requestId,
             'category' => 'personnel',
+            'evacuation_center_id' => 'EC-2026-001',
             'resource_type' => 'Personnel',
             'item_name' => 'Search and rescue team',
             'quantity' => 3,
             'unit' => 'persons',
-            'description' => "Location: Zone 2\nAssist with evacuation",
+            'description' => 'Assist with evacuation',
         ]);
     }
 

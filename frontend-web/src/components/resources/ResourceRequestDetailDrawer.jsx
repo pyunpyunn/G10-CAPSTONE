@@ -1,18 +1,24 @@
+import { useEffect } from 'react'
 import {
-  AlertTriangle,
-  ArrowRight,
   CheckCircle2,
   Clock,
   ExternalLink,
-  FileCheck2,
+  FileText,
+  Layers,
   MapPin,
+  MessageSquareText,
   Package,
   RotateCw,
   Send,
   ShieldCheck,
+  SquarePen,
+  Tag,
   Truck,
+  Undo2,
+  User,
   UserCheck,
   X,
+  XCircle,
 } from 'lucide-react'
 import Badge from '../ui/Badge'
 
@@ -28,253 +34,203 @@ export default function ResourceRequestDetailDrawer({
   canApprove = false,
   isProcessing = false,
 }) {
+  useEffect(() => {
+    if (!isOpen) return undefined
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose?.()
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, onClose])
+
   if (!isOpen || !request) return null
 
-  const isDuplicateRisk = request.is_duplicate_risk || checkDuplicateRisk(request)
   const handoffStep = getHandoffStep(request)
   const isAwaitingApproval = request.validation?.key === 'needs_validation'
+  const isReturned = request.validation?.key === 'returned'
   const isTrackingMode = mode === 'tracking'
 
+  const itemTitle = request.need?.item_name || request.need?.type || 'Resource Request'
+  const resourceType = request.need?.type || '—'
+  const itemName = request.need?.item_name || '—'
+  const quantityDisplay = formatQuantityText(
+    request.need?.quantity,
+    request.need?.unit,
+    request.need?.quantity_text,
+  )
+  const evacuationAreaName =
+    request.area?.label && request.area.label.toLowerCase() !== 'area not recorded'
+      ? request.area.label
+      : 'Not specified'
+  const requestorDisplay =
+    request.requestor_name || request.requested_by || 'Not recorded'
+  const categoryDisplay =
+    request.category?.label || request.request_category?.label || 'Resource'
+  const sourceDisplay =
+    request.request_source?.label || 'Manual Entry'
+
+  const tableFields = [
+    { label: 'Request ID', value: `#${request.request_id}`, mono: true, icon: Tag },
+    { label: 'Request Source', value: sourceDisplay, icon: Send },
+    { label: 'Requestor', value: requestorDisplay, icon: User },
+    { label: 'Evacuation Area', value: evacuationAreaName, icon: MapPin, highlight: evacuationAreaName !== 'Not specified' },
+    { label: 'Category', value: categoryDisplay, icon: Layers },
+    { label: 'Resource Type', value: resourceType, icon: Package },
+    { label: 'Item Name', value: itemName, icon: Package },
+    { label: 'Quantity', value: quantityDisplay, icon: Layers, highlight: true },
+    { label: 'Submitted At', value: request.created_at || '—', icon: Clock },
+    { label: 'Last Updated', value: request.updated_at || request.created_at || '—', icon: Clock },
+  ]
+
+  const metaFields = [
+    request.destination && request.destination !== evacuationAreaName ? { label: 'Destination', value: request.destination } : null,
+    request.source_reference ? { label: 'Source Reference', value: request.source_reference, mono: true } : null,
+    request.tracking_reference ? { label: 'Tracking Reference', value: request.tracking_reference, mono: true } : null,
+    request.handled_by ? { label: 'Handled By', value: request.handled_by, mono: true } : null,
+    request.validated_by_user_id ? { label: 'Validated By', value: request.validated_by_user_id, mono: true } : null,
+    request.validated_at ? { label: 'Validated At', value: request.validated_at } : null,
+    request.released_for_tracking_at ? { label: 'Released At', value: request.released_for_tracking_at } : null,
+  ].filter(Boolean)
+
   return (
-    <div className="rr-drawer-backdrop" onClick={onClose}>
-      <div className="rr-drawer-container" onClick={(e) => e.stopPropagation()}>
-        {/* Drawer Header */}
+    <div className="rr-drawer-backdrop" onClick={onClose} role="presentation">
+      <div
+        className="rr-drawer-container rr-request-view-drawer"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Request ${request.request_id} details`}
+      >
+        {/* Header */}
         <div className="rr-drawer-header">
-          <div className="rr-drawer-title-group">
-            <span className="rr-drawer-kicker">
-              {isTrackingMode
-                ? 'Status Tracking of Requests'
-                : isAwaitingApproval
-                ? 'For Approval Request Inspection'
-                : 'Resource Request Details'}
-            </span>
-            <h2 className="rr-drawer-title">
-              Request #{request.request_id}
-              {request.need?.item_name
-                ? ` · ${request.need.item_name}`
-                : request.need?.type
-                ? ` · ${request.need.type}`
-                : ''}
+          <div className="rr-drawer-title-group" style={{ minWidth: 0 }}>
+            <div className="rr-view-header-meta">
+              <span className="rr-drawer-kicker" style={{ marginBottom: 0 }}>
+                {isTrackingMode ? 'Status Tracking' : 'Resource Request'}
+              </span>
+              <span className="rr-view-id-chip">#{request.request_id}</span>
+            </div>
+            <h2 className="rr-drawer-title" style={{ marginTop: '4px' }}>
+              {itemTitle}
             </h2>
           </div>
-          <button className="rr-drawer-close" type="button" onClick={onClose} aria-label="Close drawer">
-            <X size={20} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            <Badge tone={validationTone(request.validation?.key)}>
+              {request.validation?.label || request.status?.label || 'Pending'}
+            </Badge>
+            <button
+              className="rr-drawer-close"
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              title="Close"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
-        {/* Drawer Scrollable Body */}
-        <div className="rr-drawer-body">
-
-          {/* Duplicate Risk Radar Warning Banner */}
-          {isDuplicateRisk && (
-            <div className="rr-risk-banner">
-              <div className="rr-risk-icon">
-                <AlertTriangle size={20} />
-              </div>
-              <div className="rr-risk-content">
-                <div className="rr-risk-title">Potential Duplicate Request Detected</div>
-                <div className="rr-risk-desc">
-                  Another request for <strong>{request.need?.type}</strong> in <strong>{request.area?.label}</strong> was filed within 2 hours. Please review before validation.
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Status & Source Summary Cards */}
-          <div className="rr-drawer-cards-grid">
-            <div className="rr-drawer-card">
-              <span className="rr-card-label">Source System</span>
-              <div className="rr-card-val">
-                <span className={`rr-system-pill ${request.source_system?.key === 'evatrack' ? 'in' : ''}`}>
-                  {request.source_system?.label || request.request_source?.label || 'Manual Entry'}
-                </span>
-              </div>
-            </div>
-            {isTrackingMode ? (
-              <>
-                <div className="rr-drawer-card">
-                  <span className="rr-card-label">Resource Status</span>
-                  <div className="rr-card-val">
-                    <Badge tone={statusTone(request.status?.key, request.validation?.key)}>
-                      {request.status?.label || 'Status unavailable'}
-                    </Badge>
-                  </div>
-                </div>
-                <div className="rr-drawer-card">
-                  <span className="rr-card-label">Handoff Status</span>
-                  <div className="rr-card-val">
-                    <Badge tone={request.handoff?.tone || 'gray'}>
-                      {request.handoff?.label || 'Handoff unavailable'}
-                    </Badge>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="rr-drawer-card">
-                  <span className="rr-card-label">Priority</span>
-                  <div className="rr-card-val">
-                    <span className={`urgency-tag urgency-${request.urgency?.key || 'medium'}`}>
-                      {request.urgency?.label || 'Medium'}
-                    </span>
-                  </div>
-                </div>
-                <div className="rr-drawer-card">
-                  <span className="rr-card-label">Validation Status</span>
-                  <div className="rr-card-val">
-                    <Badge tone={validationTone(request.validation?.key)}>
-                      {request.validation?.label || 'Needs Validation'}
-                    </Badge>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* VIEW MODE: Request & Validation Details ONLY (No status tracking) */}
+        {/* Body */}
+        <div className="rr-drawer-body rr-view-body">
           {!isTrackingMode ? (
             <>
-              {/* Request Needs & Specifications */}
-              <div className="rr-drawer-section">
-                <h3 className="rr-section-title"><Package size={16} /> Resource Need Details</h3>
-                <div className="rr-detail-group">
-                  <div className="rr-detail-row">
-                    <span className="rr-detail-label">Requested Need:</span>
-                    <span className="rr-detail-value highlight">{request.need?.type || 'Supplies'}</span>
-                  </div>
-                  {request.need?.item_name && request.need?.item_name !== request.need?.type && (
-                    <div className="rr-detail-row">
-                      <span className="rr-detail-label">Item Name:</span>
-                      <span className="rr-detail-value">{request.need.item_name}</span>
-                    </div>
+              {/* Hero Summary Banner */}
+              <div className="rr-view-hero">
+                <div className="rr-view-hero-item">
+                  <span className="rr-view-hero-label">Resource Needed</span>
+                  <strong className="rr-view-hero-val">{itemTitle}</strong>
+                  {request.need?.type && request.need?.item_name && request.need.type !== request.need.item_name && (
+                    <span className="rr-view-hero-sub">{request.need.type}</span>
                   )}
-                  <div className="rr-detail-row">
-                    <span className="rr-detail-label">Quantity / Amount:</span>
-                    <span className="rr-detail-value">{request.need?.quantity_text || `${request.need?.quantity || 1} units`}</span>
-                  </div>
-                  {request.request_category?.label && (
-                    <div className="rr-detail-row">
-                      <span className="rr-detail-label">Category:</span>
-                      <span className="rr-detail-value">{request.request_category.label}</span>
-                    </div>
-                  )}
-                  <div className="rr-detail-row">
-                    <span className="rr-detail-label">Priority Level:</span>
-                    <span className="rr-detail-value">
-                      <span className={`urgency-tag urgency-${request.urgency?.key || 'medium'}`}>
-                        {request.urgency?.label || 'Medium'}
-                      </span>
-                    </span>
-                  </div>
-                  <div className="rr-detail-row">
-                    <span className="rr-detail-label">Date Submitted:</span>
-                    <span className="rr-detail-value">{request.created_at || 'Recently submitted'}</span>
-                  </div>
                 </div>
-
-                {/* Justification / Request Description */}
-                {request.description && (
-                  <div style={{ marginTop: '8px' }}>
-                    <span className="rr-detail-label" style={{ display: 'block', marginBottom: '4px', fontSize: '12px' }}>
-                      Justification / Area Note:
-                    </span>
-                    <div className="rr-notes-box">
-                      {request.description}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Evacuation Area & Beneficiary Details */}
-              <div className="rr-drawer-section">
-                <h3 className="rr-section-title"><MapPin size={16} /> Destination & Beneficiary</h3>
-                <div className="rr-detail-group">
-                  <div className="rr-detail-row">
-                    <span className="rr-detail-label">Target Evacuation Site:</span>
-                    <span className="rr-detail-value highlight">{request.area?.label || 'General Relief Hub'}</span>
-                  </div>
-                  {request.area?.meta && (
-                    <div className="rr-detail-row">
-                      <span className="rr-detail-label">Destination Address:</span>
-                      <span className="rr-detail-value">{request.destination || request.area.meta}</span>
-                    </div>
-                  )}
-                  {request.area?.event?.name && (
-                    <div className="rr-detail-row">
-                      <span className="rr-detail-label">Disaster Event:</span>
-                      <span className="rr-detail-value">{request.area.event.name}</span>
-                    </div>
-                  )}
-                  <div className="rr-detail-row">
-                    <span className="rr-detail-label">Beneficiary Count:</span>
-                    <span className="rr-detail-value">{request.beneficiaries?.label || request.beneficiaries?.count || 'Not specified'}</span>
-                  </div>
-                  <div className="rr-detail-row">
-                    <span className="rr-detail-label">Requested By:</span>
-                    <span className="rr-detail-value">{request.requested_by || request.requester?.name || 'Disaster Staff'}</span>
-                  </div>
-                  {request.requester?.contact && (
-                    <div className="rr-detail-row">
-                      <span className="rr-detail-label">Contact Number:</span>
-                      <span className="rr-detail-value">{request.requester.contact}</span>
-                    </div>
-                  )}
+                <div className="rr-view-hero-divider" />
+                <div className="rr-view-hero-item">
+                  <span className="rr-view-hero-label">Quantity</span>
+                  <strong className="rr-view-hero-val">{quantityDisplay}</strong>
+                </div>
+                <div className="rr-view-hero-divider" />
+                <div className="rr-view-hero-item">
+                  <span className="rr-view-hero-label">Priority</span>
+                  <span className={`urgency-tag urgency-${request.urgency?.key || 'medium'}`}>
+                    {request.urgency?.label || 'Medium'}
+                  </span>
                 </div>
               </div>
 
-              {/* Validation & Verification Record */}
-              <div className="rr-drawer-section">
-                <h3 className="rr-section-title"><FileCheck2 size={16} /> Validation Record</h3>
-                <div className="rr-detail-group">
-                  <div className="rr-detail-row">
-                    <span className="rr-detail-label">Validation Decision:</span>
-                    <span className="rr-detail-value">
-                      <Badge tone={validationTone(request.validation?.key)}>
-                        {request.validation?.label || 'Needs Validation'}
-                      </Badge>
-                    </span>
-                  </div>
-                  {request.validated_by_user_id && (
-                    <div className="rr-detail-row">
-                      <span className="rr-detail-label">Validated By:</span>
-                      <span className="rr-detail-value">{request.validated_by_user_id}</span>
-                    </div>
-                  )}
-                  {request.validated_at && (
-                    <div className="rr-detail-row">
-                      <span className="rr-detail-label">Validated At:</span>
-                      <span className="rr-detail-value">{request.validated_at}</span>
-                    </div>
-                  )}
+              {/* Resource Requests Table Record Grid */}
+              <div className="rr-view-section">
+                <div className="rr-view-section-head">
+                  <FileText size={14} />
+                  <span>Request Record</span>
                 </div>
-
-                {request.validation_notes && (
-                  <div style={{ marginTop: '8px' }}>
-                    <span className="rr-detail-label" style={{ display: 'block', marginBottom: '4px', fontSize: '12px' }}>
-                      Validation / Auditor Notes:
-                    </span>
-                    <div className="rr-notes-box">
-                      {request.validation_notes}
-                    </div>
-                  </div>
-                )}
-
-                {request.missing_information && (
-                  <div style={{ marginTop: '8px' }}>
-                    <span className="rr-detail-label" style={{ display: 'block', marginBottom: '4px', fontSize: '12px', color: '#dc2626' }}>
-                      Missing Details / Return Reason:
-                    </span>
-                    <div className="rr-notes-box" style={{ background: '#fef2f2', borderColor: '#fecaca', color: '#991b1b' }}>
-                      {request.missing_information}
-                    </div>
-                  </div>
-                )}
+                <div className="rr-view-grid">
+                  {tableFields.map((field) => {
+                    const FieldIcon = field.icon
+                    return (
+                      <div className="rr-view-field" key={field.label}>
+                        <span className="rr-view-field-label">
+                          <FieldIcon size={12} />
+                          <span>{field.label}</span>
+                        </span>
+                        <span
+                          className={`rr-view-field-value ${field.mono ? 'is-mono' : ''} ${field.highlight ? 'is-highlight' : ''}`}
+                          title={field.value}
+                        >
+                          {field.value}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
+
+              {/* Description (from resource_requests.description) */}
+              <div className="rr-view-section">
+                <div className="rr-view-section-head">
+                  <MessageSquareText size={14} />
+                  <span>Description</span>
+                </div>
+                <div className="rr-view-description-box">
+                  {request.description?.trim() ? request.description : 'No description provided.'}
+                </div>
+              </div>
+
+              {/* Validation / Return Remarks (only if recorded) */}
+              {request.validation_notes && (
+                <div className="rr-view-section">
+                  <div className="rr-view-section-head">
+                    <ShieldCheck size={14} />
+                    <span>{isReturned ? 'Return Remark / Reason' : 'Validation Notes'}</span>
+                  </div>
+                  <div className={`rr-view-description-box ${isReturned ? 'is-return-note' : ''}`}>
+                    {request.validation_notes}
+                  </div>
+                </div>
+              )}
+
+              {/* Additional Processing Metadata (only populated columns) */}
+              {metaFields.length > 0 && (
+                <div className="rr-view-section">
+                  <div className="rr-view-section-head">
+                    <Clock size={14} />
+                    <span>Processing & Tracking Record</span>
+                  </div>
+                  <div className="rr-view-grid">
+                    {metaFields.map((field) => (
+                      <div className="rr-view-field" key={field.label}>
+                        <span className="rr-view-field-label">{field.label}</span>
+                        <span className={`rr-view-field-value ${field.mono ? 'is-mono' : ''}`} title={field.value}>
+                          {field.value}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           ) : (
             /* TRACKING MODE: Status Tracking & Logistics Stream ONLY */
             <>
-              {/* Item & Logistics Overview */}
               <div className="rr-drawer-section">
                 <h3 className="rr-section-title">
                   <Truck size={16} />
@@ -290,13 +246,13 @@ export default function ResourceRequestDetailDrawer({
                   <div className="rr-stream-row">
                     <span className="rr-stream-label">Relief Supplies:</span>
                     <span className="rr-stream-val">
-                      {formatQuantityText(request.need?.quantity, request.need?.unit, request.need?.quantity_text)} of {request.need?.item_name || request.need?.type || 'Supplies'}
+                      {quantityDisplay} of {itemTitle}
                     </span>
                   </div>
                   <div className="rr-stream-row">
-                    <span className="rr-stream-label">Delivery Destination:</span>
+                    <span className="rr-stream-label">Evacuation Area:</span>
                     <div className="rr-stream-dest">
-                      <span className="rr-dest-title">{request.area?.label || 'General Relief Hub'}</span>
+                      <span className="rr-dest-title">{evacuationAreaName}</span>
                       {request.area?.meta && (
                         <span className="rr-dest-meta" title={request.area.meta}>
                           {request.area.meta}
@@ -307,10 +263,7 @@ export default function ResourceRequestDetailDrawer({
                 </div>
 
                 <div style={{ marginTop: '4px' }}>
-                  <a
-                    href="/mapping"
-                    className="rr-map-btn"
-                  >
+                  <a href="/mapping" className="rr-map-btn">
                     <MapPin size={13} style={{ color: '#2563eb' }} />
                     <span>View Evacuation Center on Live Map</span>
                     <ExternalLink size={12} style={{ opacity: 0.6 }} />
@@ -325,7 +278,6 @@ export default function ResourceRequestDetailDrawer({
                   <span>TrackingAid Handoff Timeline</span>
                 </h3>
                 <div className="rr-timeline">
-                  {/* Step 1: Logged */}
                   <div className="rr-timeline-item completed">
                     <div className="rr-timeline-icon">
                       <CheckCircle2 size={15} />
@@ -336,43 +288,65 @@ export default function ResourceRequestDetailDrawer({
                     </div>
                   </div>
 
-                  {/* Step 2: Validated */}
                   <div className={`rr-timeline-item ${handoffStep >= 2 ? 'completed' : 'active'}`}>
                     <div className="rr-timeline-icon">
                       {handoffStep >= 2 ? <UserCheck size={15} /> : <Clock size={15} />}
                     </div>
                     <div className="rr-timeline-content">
-                      <div className="rr-timeline-title">HQ Command Validation</div>
+                      <div className="rr-timeline-title">Approved</div>
                       <div className="rr-timeline-sub">
-                        {handoffStep >= 2 ? 'Verified by disaster responder' : 'Awaiting HQ review'}
+                        {handoffStep >= 2 ? 'Approved and forwarded to TrackingAid' : 'Awaiting approval'}
                       </div>
                     </div>
                   </div>
 
-                  {/* Step 3: Forwarded */}
                   <div className={`rr-timeline-item ${handoffStep >= 3 ? 'completed' : handoffStep === 2 ? 'active' : ''}`}>
                     <div className="rr-timeline-icon">
                       {handoffStep >= 3 ? <Send size={15} /> : <ExternalLink size={15} />}
                     </div>
                     <div className="rr-timeline-content">
-                      <div className="rr-timeline-title">TrackingAid</div>
+                      <div className="rr-timeline-title">Acknowledged</div>
                       <div className="rr-timeline-sub">
                         {request.handoff?.tracking_reference
-                          ? `Ref: ${request.handoff.tracking_reference} (resqperation_forwarded_requests)`
-                          : 'Synced to TrackingAid shared database upon approval'}
+                        ? `Received by TrackingAid · Ref: ${request.handoff.tracking_reference}`
+                          : 'Waiting for TrackingAid acknowledgment'}
                       </div>
                     </div>
                   </div>
 
-                  {/* Step 4: Dispatch/Fulfill */}
+                  {/* Live Tracking Stages (TrackingAid -> Requestor) */}
+                  <div className={`rr-timeline-item ${handoffStep >= 4 ? 'completed' : handoffStep >= 3 ? 'active' : ''}`}>
+                    <div className="rr-timeline-icon">
+                      <Truck size={15} />
+                    </div>
+                    <div className="rr-timeline-content">
+                      <div className="rr-timeline-title">Live Tracking</div>
+                      <div className="rr-live-track-stages" aria-label="Live tracking stages">
+                        {LIVE_TRACKING_STAGES.map((stage, idx) => {
+                          const activeStageIdx = getLiveStageIndex(request)
+                          const isStageDone = handoffStep >= 4 || (activeStageIdx >= 0 && idx < activeStageIdx)
+                          const isStageCurrent = handoffStep < 4 && activeStageIdx === idx
+                          return (
+                            <span
+                              key={stage.key}
+                              className={`rr-live-stage-pill ${isStageDone ? 'is-done' : isStageCurrent ? 'is-current' : ''}`}
+                            >
+                              {stage.label}
+                            </span>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
                   <div className={`rr-timeline-item ${handoffStep >= 4 ? 'completed' : ''}`}>
                     <div className="rr-timeline-icon">
                       <ShieldCheck size={15} />
                     </div>
                     <div className="rr-timeline-content">
-                      <div className="rr-timeline-title">Dispatch & Fulfilled</div>
+                      <div className="rr-timeline-title">Delivered</div>
                       <div className="rr-timeline-sub">
-                        {handoffStep >= 4 ? 'Items dispatched to site' : 'Awaiting dispatch confirmation'}
+                        {handoffStep >= 4 ? 'Closed and completed by TrackingAid' : 'Awaiting delivery completion'}
                       </div>
                     </div>
                   </div>
@@ -380,83 +354,93 @@ export default function ResourceRequestDetailDrawer({
               </div>
             </>
           )}
-
         </div>
 
-        {/* Drawer Action Footer */}
-        <div className="rr-drawer-footer" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        {/* Footer: Icon-Only Action Buttons with Tooltips */}
+        <div className="rr-drawer-footer rr-view-footer">
           {isAwaitingApproval ? (
             <>
-              {canApprove && (
+              <div className="rr-view-footer-left">
+                {canApprove && (
+                  <button
+                    className="rr-drawer-icon-btn is-approve"
+                    type="button"
+                    disabled={isProcessing}
+                    onClick={() => onValidateAndForward(request)}
+                    data-tooltip="Approve Request"
+                    title="Approve Request"
+                    aria-label="Approve Request"
+                  >
+                    <CheckCircle2 size={17} />
+                  </button>
+                )}
+                {canApprove && (
+                  <button
+                    className="rr-drawer-icon-btn is-danger"
+                    type="button"
+                    disabled={isProcessing}
+                    onClick={() => onReturn(request)}
+                    data-tooltip="Return Request"
+                    title="Return Request"
+                    aria-label="Return Request"
+                  >
+                    <Undo2 size={17} />
+                  </button>
+                )}
+                {canApprove && onCancel && (
+                  <button
+                    className="rr-drawer-icon-btn"
+                    type="button"
+                    disabled={isProcessing}
+                    onClick={() => onCancel(request)}
+                    data-tooltip="Cancel Request"
+                    title="Cancel Request"
+                    aria-label="Cancel Request"
+                  >
+                    <XCircle size={17} />
+                  </button>
+                )}
+              </div>
+              {canApprove && onEdit && (
                 <button
-                  className="button review"
-                  type="button"
-                  disabled={isProcessing}
-                  onClick={() => onValidateAndForward(request)}
-                  style={{ padding: '7px 16px', fontSize: '12px' }}
-                >
-                  <CheckCircle2 size={14} />
-                  <span>Approve Request</span>
-                </button>
-              )}
-              {canApprove && (
-                <button
-                  className="button secondary danger-text"
-                  type="button"
-                  disabled={isProcessing}
-                  onClick={() => onReturn(request)}
-                  style={{ padding: '7px 14px', fontSize: '12px' }}
-                >
-                  <span>Return Request</span>
-                </button>
-              )}
-              {canApprove && onCancel && (
-                <button
-                  className="button secondary"
-                  type="button"
-                  disabled={isProcessing}
-                  onClick={() => onCancel(request)}
-                  style={{ padding: '7px 14px', fontSize: '12px' }}
-                >
-                  <X size={13} />
-                  <span>Cancel Request</span>
-                </button>
-              )}
-              {canApprove && (
-                <button
-                  className="button secondary"
+                  className="rr-drawer-icon-btn is-right-tip"
                   type="button"
                   onClick={() => onEdit(request)}
-                  style={{ padding: '7px 14px', fontSize: '12px', marginLeft: 'auto' }}
+                  data-tooltip="Full Editor"
+                  title="Full Editor"
+                  aria-label="Full Editor"
                 >
-                  <span>Full Editor</span>
-                  <ArrowRight size={13} />
+                  <SquarePen size={17} />
                 </button>
               )}
             </>
           ) : (
             <>
-              {canApprove && handoffStep >= 4 && (
+              <div className="rr-view-footer-left">
+                {canApprove && handoffStep >= 4 && (
+                  <button
+                    className="rr-drawer-icon-btn is-danger"
+                    type="button"
+                    disabled={isProcessing}
+                    onClick={() => onReturn(request)}
+                    data-tooltip="Return Assets to Depot"
+                    title="Return Assets to Depot"
+                    aria-label="Return Assets to Depot"
+                  >
+                    <RotateCw size={17} />
+                  </button>
+                )}
+              </div>
+              {canApprove && onEdit && (
                 <button
-                  className="button secondary danger-text"
-                  type="button"
-                  disabled={isProcessing}
-                  onClick={() => onReturn(request)}
-                  style={{ padding: '7px 14px', fontSize: '12px' }}
-                >
-                  <RotateCw size={13} />
-                  <span>Return Assets to Depot</span>
-                </button>
-              )}
-              {canApprove && (
-                <button
-                  className="button secondary"
+                  className="rr-drawer-icon-btn is-right-tip"
                   type="button"
                   onClick={() => onEdit(request)}
-                  style={{ padding: '7px 16px', fontSize: '12px', marginLeft: 'auto' }}
+                  data-tooltip="View Full Record"
+                  title="View Full Record"
+                  aria-label="View Full Record"
                 >
-                  <span>View Full Record</span>
-                  <ArrowRight size={13} />
+                  <ExternalLink size={17} />
                 </button>
               )}
             </>
@@ -467,9 +451,19 @@ export default function ResourceRequestDetailDrawer({
   )
 }
 
-function checkDuplicateRisk(request) {
-  if (!request) return false
-  return request.need?.quantity > 500 || request.source_system?.key === 'evatrack'
+const LIVE_TRACKING_STAGES = [
+  { key: 'loading', label: 'Loading' },
+  { key: 'dispatched', label: 'Dispatched' },
+  { key: 'in_transit', label: 'In Transit' },
+  { key: 'arrived', label: 'Arrived' },
+]
+
+function getLiveStageIndex(request) {
+  const stage = String(request?.handoff?.live_stage || request?.handoff?.label || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+  return LIVE_TRACKING_STAGES.findIndex((item) => item.key === stage)
 }
 
 function getHandoffStep(request) {
@@ -477,23 +471,12 @@ function getHandoffStep(request) {
   const vKey = request.validation?.key || 'needs_validation'
   const hTone = request.handoff?.tone
   const hLabel = request.handoff?.label
+  const liveStage = request.handoff?.live_stage
 
-  if (request.status?.key === 'delivered' || request.status?.key === 'fulfilled') return 4
-  if (hTone === 'green' || vKey === 'forwarded' || hLabel === 'Acknowledged' || request.handoff?.tracking_reference) return 3
+  if (request.status?.key === 'delivered' || request.status?.key === 'fulfilled' || liveStage === 'delivered') return 4
+  if (hTone === 'green' || vKey === 'forwarded' || hLabel === 'Acknowledged' || request.handoff?.tracking_reference || liveStage) return 3
   if (vKey === 'verified' || vKey === 'approved') return 2
   return 1
-}
-
-function statusTone(status) {
-  return {
-    pending: 'amber',
-    acknowledged: 'blue',
-    approved: 'green',
-    rejected: 'red',
-    returned: 'amber',
-    cancelled: 'gray',
-    delivered: 'green',
-  }[status] || 'gray'
 }
 
 function validationTone(validationStatus) {
@@ -524,7 +507,6 @@ function formatQuantityText(quantity, unit, fallbackText) {
     return `1 ${rawUnit}`
   }
 
-  // Plural
   if (rawUnit === 'kit') return `${qty} kits`
   if (rawUnit === 'box') return `${qty} boxes`
   if (rawUnit === 'pack') return `${qty} packs`

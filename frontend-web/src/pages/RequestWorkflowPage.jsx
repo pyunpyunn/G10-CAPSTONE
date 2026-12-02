@@ -3,24 +3,31 @@ import { useResourceRequestsQuery } from '../state/operationsApi'
 import { statusTone } from '../utils/statusPalette'
 import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import {
+  AlertCircle,
   Box,
   CheckCircle2,
   Clock,
   Eye,
+  Loader2,
   MapPin,
   Plus,
   RotateCw,
   Truck,
+  Undo2,
   User,
+  X,
 } from 'lucide-react'
 import {
   cancelResourceRequest,
+  returnResourceRequest,
   validateResourceRequest,
   forwardResourceRequest,
 } from '../api/resourceRequestApi'
 import {
+  buildReturnPayload,
   buildValidationPayload,
   buildForwardPayload,
+  resourceRequestErrorMessage,
 } from '../utils/resourceRequestHelpers'
 
 import PageHeader from '../components/ui/PageHeader'
@@ -78,28 +85,22 @@ function getSourceBadge(source) {
   return { className: 'channel-chip hq', label: 'HQ Desk' }
 }
 
-// Evacuation area formatter helper
+// Evacuation area formatter helper — uses looked-up evacuation center name from evacuation_centers
 function formatEvacuationArea(area) {
-  const rawLabel = area?.label || ''
-  const meta = area?.meta || ''
+  const rawLabel = (area?.label || '').trim()
+  const meta = (area?.meta || '').trim()
   const isUnrecorded = !rawLabel || rawLabel.toLowerCase() === 'area not recorded'
 
   if (isUnrecorded) {
-    if (meta.toLowerCase().startsWith('location:')) {
-      return {
-        title: meta.replace(/^location:\s*/i, '').trim(),
-        subtitle: 'Field Location Dispatch',
-      }
-    }
     return {
-      title: 'Unassigned Site',
-      subtitle: meta || 'Central Depot Intake',
+      title: 'Not specified',
+      subtitle: meta || '',
     }
   }
 
   return {
     title: rawLabel,
-    subtitle: meta || 'Registered Evacuation Center',
+    subtitle: meta || '',
   }
 }
 
@@ -115,6 +116,7 @@ export default function RequestWorkflowPage() {
   const [search, setSearch] = useState('')
   const [source, setSource] = useState('all')
   const [status, setStatus] = useState('all')
+  const [monitoringStatus, setMonitoringStatus] = useState('acknowledged')
   const [urgency, setUrgency] = useState('all')
 
   // Live Tracking Drawer & Action States
@@ -122,6 +124,12 @@ export default function RequestWorkflowPage() {
   const [drawerMode, setDrawerMode] = useState('view') // 'view' | 'tracking'
   const [isProcessing, setIsProcessing] = useState(false)
   const [successToast, setSuccessToast] = useState(null)
+
+  // Return Request Remark Modal State (max 100 chars)
+  const [returningRequest, setReturningRequest] = useState(null)
+  const [returnReason, setReturnReason] = useState('')
+  const [returnError, setReturnError] = useState('')
+  const [isReturning, setIsReturning] = useState(false)
 
   const handleViewRequest = (row) => {
     setDrawerMode('view')
@@ -133,10 +141,12 @@ export default function RequestWorkflowPage() {
     setInspectingRequest(row)
   }
 
+  const activeQueryStatus = external ? status : monitoringStatus
+
   const { data, error: queryError, isFetching: loading, refetch: refresh } = useResourceRequestsQuery({
     page, per_page: 10, search, urgency,
-    status: status.startsWith('resource:') ? 'all' : status,
-    status_id: status.startsWith('resource:') ? status.slice('resource:'.length) : undefined,
+    status: activeQueryStatus.startsWith('resource:') ? 'all' : activeQueryStatus,
+    status_id: activeQueryStatus.startsWith('resource:') ? activeQueryStatus.slice('resource:'.length) : undefined,
     source: source === 'all' ? undefined : source,
     workflow: external ? 'approval' : 'monitoring',
   }, { pollingInterval: 30000, skipPollingIfUnfocused: true })
@@ -149,42 +159,55 @@ export default function RequestWorkflowPage() {
       state: { returnTo: location.pathname },
     })
 
-  // Direct Approve Handler (Approve Request action from row)
-  const handleApproveRequest = async (req) => {
-    const itemDesc = req.need?.type || req.need?.item_name || 'Relief Supplies'
-    const qtyDesc = req.need?.quantity_text || `${req.need?.quantity || 1} units`
-    const confirmed = window.confirm(
-      `Approve and allocate Request #${req.request_id} (${qtyDesc} of ${itemDesc}) for ${req.area?.label || 'Evacuation Center'}? Supplies will be allocated from warehouse bays and synchronized to TrackingAid.`
-    )
-    if (!confirmed) return
+  // Open Return Remark Modal (used from row Return icon & View Request drawer)
+  const handleOpenReturnModal = (req) => {
+    setReturningRequest(req)
+    setReturnReason('')
+    setReturnError('')
+  }
 
-    setIsProcessing(true)
+  const handleCloseReturnModal = () => {
+    if (isReturning) return
+    setReturningRequest(null)
+    setReturnReason('')
+    setReturnError('')
+  }
+
+  const handleSubmitReturn = async (event) => {
+    event.preventDefault()
+    if (!returningRequest) return
+
+    const trimmedReason = returnReason.trim()
+    if (!trimmedReason) {
+      setReturnError('Please enter a remark or reason for returning this request.')
+      return
+    }
+    if (trimmedReason.length > 100) {
+      setReturnError('Return reason must not exceed 100 characters.')
+      return
+    }
+
+    setIsReturning(true)
+    setReturnError('')
     try {
-      await validateResourceRequest(
-        req.request_id,
-        buildValidationPayload({
-          validation_status: 'verified',
-          validation_notes: 'Approved from For Approval Request List',
-        })
+      await returnResourceRequest(
+        returningRequest.request_id,
+        buildReturnPayload({ validation_notes: trimmedReason })
       )
-      await forwardResourceRequest(
-        req.request_id,
-        buildForwardPayload({
-          forward_notes: 'Forwarded to TrackingAid Shared DB via For Approval Request List',
-        })
-      )
-      setSuccessToast(`Request #${req.request_id} has been approved and forwarded to TrackingAid Shared DB!`)
+      const reqId = returningRequest.request_id
+      setReturningRequest(null)
+      setReturnReason('')
+      setSuccessToast(`Request #${reqId} has been returned.`)
       setTimeout(() => setSuccessToast(null), 5000)
       refresh()
     } catch (err) {
-      console.error(err)
-      alert(err.message || 'Failed to approve request. Please verify warehouse stock.')
+      setReturnError(resourceRequestErrorMessage(err, 'Failed to return request.'))
     } finally {
-      setIsProcessing(false)
+      setIsReturning(false)
     }
   }
 
-  // Drawer Action Handlers (Validate & Forward to TrackingAid Shared DB)
+  // Drawer Action Handlers (Validate & Forward to TrackingAid)
   const handleValidateAndForwardFromDrawer = async (req) => {
     setIsProcessing(true)
     try {
@@ -197,7 +220,7 @@ export default function RequestWorkflowPage() {
         buildForwardPayload({ forward_notes: 'Forwarded to TrackingAid via Inspection Drawer' })
       )
       setInspectingRequest(null)
-      setSuccessToast(`Request #${req.request_id} successfully approved and forwarded to TrackingAid Shared DB!`)
+      setSuccessToast(`Request #${req.request_id} successfully approved and forwarded to TrackingAid!`)
       setTimeout(() => setSuccessToast(null), 5000)
       refresh()
     } catch (err) {
@@ -210,7 +233,11 @@ export default function RequestWorkflowPage() {
 
   const handleReturnFromDrawer = (req) => {
     setInspectingRequest(null)
-    open(req, 'return')
+    if (external) {
+      handleOpenReturnModal(req)
+    } else {
+      open(req, 'return')
+    }
   }
 
   const handleCancelFromDrawer = async (req) => {
@@ -238,12 +265,13 @@ export default function RequestWorkflowPage() {
 
   const filteredRequests = rawRequests || []
 
-  const hasActiveFilters = search || source !== 'all' || status !== 'all' || urgency !== 'all'
+  const hasActiveFilters = search || source !== 'all' || (external ? status !== 'all' : monitoringStatus !== 'acknowledged') || urgency !== 'all'
 
   const handleResetFilters = () => {
     setSearch('')
     setSource('all')
     setStatus('all')
+    setMonitoringStatus('acknowledged')
     setUrgency('all')
     setPage(1)
   }
@@ -256,6 +284,7 @@ export default function RequestWorkflowPage() {
       onChange: (value) => { setSource(value); setPage(1) },
       options: [
         { value: 'all', label: 'All sources' },
+        { value: 'rescuer_mobile', label: 'Rescuer Mobile' },
         { value: 'evatrack', label: 'EvaTrack' },
         { value: 'hq_desk', label: 'HQ Desk' },
         { value: 'field_team', label: 'Field Teams' },
@@ -274,11 +303,14 @@ export default function RequestWorkflowPage() {
     ...(!external ? [{
       id: 'status',
       label: 'Status',
-      value: status,
-      onChange: (value) => { setStatus(value); setPage(1) },
+      value: monitoringStatus,
+      onChange: (value) => { setMonitoringStatus(value); setPage(1) },
       options: [
-        { value: 'all', label: 'All resource statuses' },
-        ...(data?.options?.resource_statuses || []).map(item => ({ value: `resource:${item.status_id}`, label: item.label })),
+        { value: 'all', label: 'All statuses' },
+        { value: 'acknowledged', label: 'Acknowledged' },
+        { value: 'approved', label: 'Approved' },
+        { value: 'rejected', label: 'Rejected' },
+        { value: 'delivered', label: 'Delivered' },
       ],
     }] : []),
   ]
@@ -297,408 +329,448 @@ export default function RequestWorkflowPage() {
       {!isInitialLoading && !hasBlockingError && (
         <>
           {/* Standby strip if no active disaster event */}
-      {!loading && !error && !data?.active_event && (
-        <div className="standby-strip">
-          <strong>No active disaster event</strong>
-          <span>Requests will be tracked against general relief inventory and depot reserves.</span>
-        </div>
-      )}
-
-      {/* Success Notification Banner */}
-      {successToast && (
-        <div className="ra-success" role="status">
-          <CheckCircle2 size={16} style={{ color: '#16a34a', flexShrink: 0 }} />
-          <span>{successToast}</span>
-        </div>
-      )}
-
-      {error && <div className="form-error" role="alert">{error}</div>}
-
-      {/* ResQperation Submodule Segmented Tabs with Top-Right Action Controls */}
-      <div className="account-management-tabs-row">
-        {!external ? (
-          <div className="account-management-tabs" role="tablist" aria-label="Request monitoring categories">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={status === 'all'}
-              className={status === 'all' ? 'active' : ''}
-              onClick={() => { setStatus('all'); setPage(1) }}
-            >
-              Approved Request List
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={status === 'forwarded'}
-              className={status === 'forwarded' ? 'active' : ''}
-              onClick={() => { setStatus('forwarded'); setPage(1) }}
-            >
-              Status Tracking of Requests
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={status === 'fulfilled'}
-              className={status === 'fulfilled' ? 'active' : ''}
-              onClick={() => { setStatus('fulfilled'); setPage(1) }}
-            >
-              Completed Requests
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={status === 'returned'}
-              className={status === 'returned' ? 'active' : ''}
-              onClick={() => { setStatus('returned'); setPage(1) }}
-            >
-              Returned Requests
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={status === 'cancelled'}
-              className={status === 'cancelled' ? 'active' : ''}
-              onClick={() => { setStatus('cancelled'); setPage(1) }}
-            >
-              Cancelled Requests
-            </button>
-          </div>
-        ) : (
-          <div />
-        )}
-
-        <div className="account-management-tabs-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={refresh}
-            disabled={loading}
-            title="Refresh requests stream"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          >
-            <RotateCw size={14} className={loading ? 'spin-icon' : ''} />
-            <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
-          </button>
-          {!external && (
-            <button
-              type="button"
-              className="button review"
-              onClick={() => navigate('/resources-requests/new')}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            >
-              <Plus size={15} />
-              <span>New Request</span>
-            </button>
+          {!loading && !error && !data?.active_event && (
+            <div className="standby-strip">
+              <strong>No active disaster event</strong>
+              <span>Requests will be tracked against general relief inventory and depot reserves.</span>
+            </div>
           )}
-        </div>
-      </div>
 
-      {/* Compact Popover Filter Bar with Inline Trailing KPI Metric Strip */}
-      <DataFilterBar
-        filters={filtersConfig}
-        onReset={handleResetFilters}
-        trailing={
-          <div className="rr-stat-strip" aria-label="Request statistics summary">
-            <div className="rr-stat-pill" title={external ? 'Awaiting verification' : 'Ready for allocation'}>
-              <span className="pill-dot is-blue" />
-              <span className="pill-k">{external ? 'Pending' : 'Approved'}</span>
-              <span className="pill-v">
-                {Number(external ? summary.needs_validation ?? 0 : summary.verified ?? 0).toLocaleString()}
+          {/* Success Notification Banner */}
+          {successToast && (
+            <div className="ra-success" role="status">
+              <CheckCircle2 size={16} style={{ color: '#16a34a', flexShrink: 0 }} />
+              <span>{successToast}</span>
+            </div>
+          )}
+
+          {error && <div className="form-error" role="alert">{error}</div>}
+
+          {/* Top Toolbar: External matches Request Types (Filter top-left + Status pills beside Filter, no Refresh button) */}
+          {external ? (
+            <div className="req-types-toolbar">
+              <div className="req-types-toolbar-left">
+                <DataFilterBar
+                  className="dispatch-inline-filter req-types-inline-filter"
+                  filters={filtersConfig}
+                  onReset={handleResetFilters}
+                />
+
+                <div className="rr-stat-strip" aria-label="Request statistics summary">
+                  <div className="rr-stat-pill" title="Awaiting verification">
+                    <span className="pill-dot is-blue" />
+                    <span className="pill-k">Pending</span>
+                    <span className="pill-v">
+                      {Number(summary.needs_validation ?? 0).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="rr-stat-pill" title="Validated by command">
+                    <span className="pill-dot is-amber" />
+                    <span className="pill-k">Validated</span>
+                    <span className="pill-v">
+                      {Number(summary.verified ?? 0).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="rr-stat-pill" title="Warehouse handoffs">
+                    <span className="pill-dot is-green" />
+                    <span className="pill-k">To Depot</span>
+                    <span className="pill-v">
+                      {Number(summary.forwarded_today ?? 0).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="rr-stat-pill" title="All logged intake requests">
+                    <span className="pill-dot is-gray" />
+                    <span className="pill-k">Total Inbound</span>
+                    <span className="pill-v">
+                      {Number(summary.total_requests ?? totalCount).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Request Monitoring Status Tabs (Acknowledged, Approved, Rejected, Delivered) + Add New Request (no Refresh button) */}
+              <div className="account-management-tabs-row">
+                <div className="account-management-tabs" role="tablist" aria-label="Request monitoring statuses">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={monitoringStatus === 'acknowledged'}
+                    className={monitoringStatus === 'acknowledged' ? 'active' : ''}
+                    onClick={() => { setMonitoringStatus('acknowledged'); setPage(1) }}
+                  >
+                    Acknowledged
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={monitoringStatus === 'approved'}
+                    className={monitoringStatus === 'approved' ? 'active' : ''}
+                    onClick={() => { setMonitoringStatus('approved'); setPage(1) }}
+                  >
+                    Approved
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={monitoringStatus === 'rejected'}
+                    className={monitoringStatus === 'rejected' ? 'active' : ''}
+                    onClick={() => { setMonitoringStatus('rejected'); setPage(1) }}
+                  >
+                    Rejected
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={monitoringStatus === 'delivered'}
+                    className={monitoringStatus === 'delivered' ? 'active' : ''}
+                    onClick={() => { setMonitoringStatus('delivered'); setPage(1) }}
+                  >
+                    Delivered
+                  </button>
+                </div>
+
+                <div className="account-management-tabs-actions">
+                  <button
+                    type="button"
+                    className="button review"
+                    onClick={() => navigate('/resources-requests/new')}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    <Plus size={15} />
+                    <span>Add New Request</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Filter & 4 Status Pills matching Request Types page (Filter left + Statuses right beside Filter) */}
+              <div className="req-types-toolbar">
+                <div className="req-types-toolbar-left">
+                  <DataFilterBar
+                    className="dispatch-inline-filter req-types-inline-filter"
+                    filters={filtersConfig}
+                    onReset={handleResetFilters}
+                  />
+
+                  <div className="rr-stat-strip" aria-label="Request monitoring status summary">
+                    <div className="rr-stat-pill" title="Received and acknowledged by TrackingAid">
+                      <span className="pill-dot is-blue" />
+                      <span className="pill-k">Acknowledged</span>
+                      <span className="pill-v">
+                        {Number(summary.acknowledged_count ?? 0).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="rr-stat-pill" title="Approved and forwarded to TrackingAid">
+                      <span className="pill-dot is-green" />
+                      <span className="pill-k">Approved</span>
+                      <span className="pill-v">
+                        {Number(summary.approved_count ?? 0).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="rr-stat-pill" title="Rejected - returned with remark">
+                      <span className="pill-dot is-red" />
+                      <span className="pill-k">Rejected</span>
+                      <span className="pill-v">
+                        {Number(summary.rejected_count ?? summary.returned ?? 0).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="rr-stat-pill" title="Closed and completed by TrackingAid">
+                      <span className="pill-dot is-amber" />
+                      <span className="pill-k">Delivered</span>
+                      <span className="pill-v">
+                        {Number(summary.delivered_count ?? summary.delivered ?? 0).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Main Content: Native ResQperation Panel matching Request Types UI */}
+          <section className="panel" aria-label={external ? 'For Approval Request List' : 'Request Monitoring List'}>
+            <div className="panel-head">
+              <span className="panel-title">
+                {external
+                  ? 'For Approval Request List'
+                  : monitoringStatus === 'acknowledged'
+                    ? 'Acknowledged Requests'
+                    : monitoringStatus === 'approved'
+                      ? 'Approved Requests'
+                      : monitoringStatus === 'rejected'
+                        ? 'Rejected Requests'
+                        : monitoringStatus === 'delivered'
+                          ? 'Delivered Requests'
+                          : 'Monitored Requests'}
+              </span>
+              <span className="rr-subtle">
+                {filteredRequests.length} of {totalCount} records
               </span>
             </div>
-            <div className="rr-stat-pill" title={external ? 'Validated by command' : 'Handoffs recorded today'}>
-              <span className="pill-dot is-amber" />
-              <span className="pill-k">{external ? 'Validated' : 'Forwarded'}</span>
-              <span className="pill-v">
-                {Number(external ? summary.verified ?? 0 : summary.forwarded_today ?? 0).toLocaleString()}
-              </span>
-            </div>
-            <div className="rr-stat-pill" title={external ? 'Warehouse handoffs' : 'Delivered to centers'}>
-              <span className="pill-dot is-green" />
-              <span className="pill-k">{external ? 'To Depot' : 'Completed'}</span>
-              <span className="pill-v">
-                {Number(
-                  external
-                    ? summary.forwarded_today ?? 0
-                    : summary.delivered ?? summary.fulfilled ?? 0
-                ).toLocaleString()}
-              </span>
-            </div>
-            <div className="rr-stat-pill" title={external ? 'All logged intake requests' : 'Matching current filters'}>
-              <span className="pill-dot is-gray" />
-              <span className="pill-k">{external ? 'Total Inbound' : 'Total'}</span>
-              <span className="pill-v">
-                {Number(external ? summary.total_requests ?? totalCount : totalCount).toLocaleString()}
-              </span>
-            </div>
-          </div>
-        }
-      />
 
-      {/* Main Content: Native ResQperation Panel matching Request Types UI */}
-      <section className="panel" aria-label={external ? 'For Approval Request List' : 'Requests Stream'}>
-        <div className="panel-head">
-          <span className="panel-title">
-            {external
-              ? 'For Approval Request List'
-              : status === 'forwarded'
-              ? 'Status Tracking of Requests'
-              : status === 'fulfilled'
-              ? 'Completed Requests'
-              : status === 'returned'
-              ? 'Returned Requests'
-              : status === 'cancelled'
-              ? 'Cancelled Requests'
-              : 'Approved Request List'}
-          </span>
-          <span className="rr-subtle">
-            {filteredRequests.length} of {totalCount} records
-          </span>
-        </div>
-
-        <div className="tbl-wrap compact-table">
-          <table>
-            <thead>
-              <tr>
-                <th>Request</th>
-                <th>Origin</th>
-                <th>Resource Need</th>
-                <th>Quantity</th>
-                <th>Evacuation Area</th>
-                <th>Priority</th>
-                <th>Status</th>
-                {!external && <th>Tracking Reference</th>}
-                <th style={{ textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading && filteredRequests.length === 0 ? (
-                <tr>
-                  <td colSpan={external ? 8 : 9} style={{ textAlign: 'center', padding: '36px 16px' }}>
-                    <LoadingState label="Loading requests..." />
-                  </td>
-                </tr>
-              ) : filteredRequests.length === 0 ? (
-                <tr>
-                  <td colSpan={external ? 8 : 9} style={{ textAlign: 'center', padding: '36px 16px' }}>
-                    <EmptyState
-                      title="No resource requests found"
-                      message={
-                        hasActiveFilters
-                          ? 'No requests match your current search and filter criteria.'
-                          : external
-                          ? 'No external requests currently require approval.'
-                          : 'No requests found in this monitoring status.'
-                      }
-                    />
-                  </td>
-                </tr>
-              ) : (
-                filteredRequests.map((row) => {
-                  const urgencyKey = row.urgency?.key || 'medium'
-                  const statusKey = row.validation?.key || 'needs_validation'
-                  const isCompleted = statusKey === 'fulfilled'
-                  const sourceBadge = getSourceBadge(row.request_source)
-                  const areaInfo = formatEvacuationArea(row.area)
-                  const qtyParts = getQuantityParts(row.need?.quantity, row.need?.unit, row.need?.quantity_text)
-
-                  return (
-                    <tr key={row.request_id}>
-                      {/* Request ID & Timestamp */}
-                      <td>
-                        <strong style={{ fontFamily: 'monospace', color: 'var(--color-text-1)', fontSize: '13px', whiteSpace: 'nowrap' }}>
-                          #{row.request_id}
-                        </strong>
-                        <div style={{ fontSize: '11px', color: 'var(--color-text-3)', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', whiteSpace: 'nowrap' }}>
-                          <Clock size={10} />
-                          <span>{row.created_at || 'Recently submitted'}</span>
-                        </div>
-                      </td>
-
-                      {/* Origin & Requester */}
-                      <td>
-                        <div style={{ fontWeight: 600, color: 'var(--color-text-2)', fontSize: '12.5px', whiteSpace: 'nowrap' }}>
-                          {sourceBadge.label}
-                        </div>
-                        <div style={{ fontSize: '11px', color: 'var(--color-text-3)', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', whiteSpace: 'nowrap' }}>
-                          <User size={10} />
-                          <span>{row.requested_by || 'Disaster Staff'}</span>
-                        </div>
-                      </td>
-
-                      {/* Resource Need */}
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <div
-                            className="card-category-icon-box"
-                            style={{ width: '28px', height: '28px', borderRadius: '6px', flexShrink: 0 }}
-                          >
-                            <Box size={15} strokeWidth={2.2} />
-                          </div>
-                          <div>
-                            <div style={{ fontWeight: 650, color: 'var(--color-text-1)', fontSize: '13px', whiteSpace: 'nowrap' }}>
-                              {row.need?.item_name || row.need?.type || 'Supplies'}
-                            </div>
-                            {row.need?.type && row.need?.item_name && (
-                              <div style={{ fontSize: '11px', color: 'var(--color-text-3)', whiteSpace: 'nowrap' }}>
-                                {row.need.type}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Quantity */}
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px', whiteSpace: 'nowrap' }}>
-                          <strong style={{ fontSize: '14px', color: 'var(--color-text-1)' }}>
-                            {qtyParts.qty}
-                          </strong>
-                          <span style={{ fontSize: '11px', color: 'var(--color-text-3)' }}>
-                            {qtyParts.unit}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Evacuation Area */}
-                      <td>
-                        <div style={{ fontWeight: 600, color: 'var(--color-text-2)', fontSize: '12.5px' }}>
-                          {areaInfo.title}
-                        </div>
-                        {areaInfo.subtitle && (
-                          <div style={{ fontSize: '11px', color: 'var(--color-text-3)', display: 'flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}>
-                            <MapPin size={10} style={{ flexShrink: 0 }} />
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '180px' }} title={areaInfo.subtitle}>
-                              {areaInfo.subtitle}
-                            </span>
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Priority */}
-                      <td>
-                        <span className={`urgency-tag urgency-${urgencyKey}`}>
-                          {row.urgency?.label || 'Medium'}
-                        </span>
-                      </td>
-
-                      {/* Status */}
-                      <td>
-                        <Badge tone={external ? row.validation?.tone || 'gray' : statusTone(row.status?.key)}>
-                          {external ? row.validation?.label || 'Validation unavailable' : row.status?.label || 'Status unavailable'}
-                        </Badge>
-                      </td>
-
-                      {/* Tracking Reference (Monitoring only) */}
-                      {!external && (
-                        <td>
-                          <div
-                            style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-2)', cursor: 'pointer', whiteSpace: 'nowrap' }}
-                            onClick={() => handleTrackLive(row)}
-                            title="Inspect live tracking"
-                          >
-                            {row.handoff?.label || 'Awaiting handoff'}
-                          </div>
-                          {row.handoff?.tracking_reference && (
-                            <div style={{ fontSize: '10.5px', color: '#0284c7', fontFamily: 'monospace' }}>
-                              Ref: {row.handoff.tracking_reference}
-                            </div>
-                          )}
-                        </td>
-                      )}
-
-                      {/* Actions */}
-                      <td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
-                          {external ? (
-                            <>
-                              <button
-                                type="button"
-                                className="button secondary"
-                                style={{ padding: '5px 10px', fontSize: '11.5px' }}
-                                onClick={() => handleViewRequest(row)}
-                                title="View Request"
-                              >
-                                <Eye size={12} />
-                                <span>View Request</span>
-                              </button>
-                              {canApprove && (
-                                <button
-                                  type="button"
-                                  className="button review"
-                                  style={{ padding: '5px 12px', fontSize: '11.5px' }}
-                                  onClick={() => handleApproveRequest(row)}
-                                  disabled={isProcessing}
-                                  title="Approve Request"
-                                >
-                                  <CheckCircle2 size={12} />
-                                  <span>Approve Request</span>
-                                </button>
-                              )}
-                              {canApprove && (
-                                <button
-                                  type="button"
-                                  className="button secondary danger-text"
-                                  style={{ padding: '5px 8px', fontSize: '11px' }}
-                                  onClick={() => open(row, 'return')}
-                                  title="Return Request"
-                                >
-                                  Return
-                                </button>
-                              )}
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                className="button secondary"
-                                style={{ padding: '5px 10px', fontSize: '11.5px' }}
-                                onClick={() => handleTrackLive(row)}
-                                title="Status Tracking of Requests"
-                              >
-                                <Truck size={12} />
-                                <span>Track Live</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="button secondary"
-                                style={{ padding: '5px 10px', fontSize: '11.5px' }}
-                                onClick={() => handleViewRequest(row)}
-                                title="View Request"
-                              >
-                                <Eye size={12} />
-                                <span>View Request</span>
-                              </button>
-                              {canApprove && isCompleted && (
-                                <button
-                                  type="button"
-                                  className="button secondary"
-                                  style={{ padding: '5px 9px', fontSize: '11px' }}
-                                  onClick={() => open(row, 'return')}
-                                  title="Return Assets"
-                                >
-                                  <RotateCw size={11} />
-                                  <span>Return Assets</span>
-                                </button>
-                              )}
-                            </>
-                          )}
-                        </div>
+            <div className="tbl-wrap compact-table">
+              <table>
+                <thead>
+                  {external ? (
+                    <tr>
+                      <th>Request ID</th>
+                      <th>Requestor</th>
+                      <th>Resource Needed</th>
+                      <th>Quantity</th>
+                      <th>Evacuation Area</th>
+                      <th>Description</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  ) : (
+                    <tr>
+                      <th>Request ID</th>
+                      <th>Requestor</th>
+                      <th>Resource Needed</th>
+                      <th>Quantity</th>
+                      <th>Evacuation Area</th>
+                      <th>Description</th>
+                      <th>Status</th>
+                      <th>Tracking Reference</th>
+                      <th style={{ textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  )}
+                </thead>
+                <tbody>
+                  {loading && filteredRequests.length === 0 ? (
+                    <tr>
+                      <td colSpan={external ? 8 : 9} style={{ textAlign: 'center', padding: '36px 16px' }}>
+                        <LoadingState label="Loading requests..." />
                       </td>
                     </tr>
-                  )
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                  ) : filteredRequests.length === 0 ? (
+                    <tr>
+                      <td colSpan={external ? 8 : 9} style={{ textAlign: 'center', padding: '36px 16px' }}>
+                        <EmptyState
+                          title="No resource requests found"
+                          message={
+                            hasActiveFilters
+                              ? 'No requests match your current search and filter criteria.'
+                              : external
+                                ? 'No external requests currently require approval.'
+                                : 'No requests found in this monitoring status.'
+                          }
+                        />
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredRequests.map((row) => {
+                      const monitoringState = row.monitoring_status || {
+                        key: row.status?.key || 'approved',
+                        label: row.status?.label || 'Approved',
+                        tone: statusTone(row.status?.key),
+                      }
+                      const isCompleted = monitoringState.key === 'delivered' || row.validation?.key === 'fulfilled'
+                      const isRejectedRow = monitoringState.key === 'rejected'
+                      const sourceBadge = getSourceBadge(row.request_source)
+                      const areaInfo = formatEvacuationArea(row.area)
+                      const qtyParts = getQuantityParts(row.need?.quantity, row.need?.unit, row.need?.quantity_text)
 
-        <div style={{ padding: '8px 14px', borderTop: '1px solid var(--color-border)' }}>
-          <PaginationBar meta={data?.requests || {}} onPageChange={setPage} label="requests" />
-        </div>
-      </section>
-      </>
+                      return (
+                        <tr key={row.request_id}>
+                          {/* Request ID & Timestamp */}
+                          <td>
+                            <strong style={{ fontFamily: 'monospace', color: 'var(--color-text-1)', fontSize: '13px', whiteSpace: 'nowrap' }}>
+                              #{row.request_id}
+                            </strong>
+                            <div style={{ fontSize: '11px', color: 'var(--color-text-3)', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', whiteSpace: 'nowrap' }}>
+                              <Clock size={10} />
+                              <span>{row.created_at || 'Recently submitted'}</span>
+                            </div>
+                          </td>
+
+                          {/* Requestor */}
+                          <td>
+                            <div style={{ fontWeight: 600, color: 'var(--color-text-1)', fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+                              <User size={11} style={{ color: 'var(--color-text-3)', flexShrink: 0 }} />
+                              <span>{row.requestor_name || row.requested_by || 'Disaster Staff'}</span>
+                            </div>
+                            <div style={{ fontSize: '11px', color: 'var(--color-text-3)', marginTop: '2px', whiteSpace: 'nowrap' }}>
+                              {sourceBadge.label}
+                            </div>
+                          </td>
+
+                          {/* Resource Needed (includes resource_type and item_name) */}
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <div
+                                className="card-category-icon-box"
+                                style={{ width: '28px', height: '28px', borderRadius: '6px', flexShrink: 0 }}
+                              >
+                                <Box size={15} strokeWidth={2.2} />
+                              </div>
+                              <div>
+                                <div style={{ fontWeight: 650, color: 'var(--color-text-1)', fontSize: '13px', whiteSpace: 'nowrap' }}>
+                                  {row.need?.item_name || row.need?.type || 'Supplies'}
+                                </div>
+                                {row.need?.item_name && row.need?.type && row.need.item_name !== row.need.type && (
+                                  <div style={{ fontSize: '11px', color: 'var(--color-text-3)', whiteSpace: 'nowrap' }}>
+                                    {row.need.type}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Quantity */}
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px', whiteSpace: 'nowrap' }}>
+                              <strong style={{ fontSize: '14px', color: 'var(--color-text-1)' }}>
+                                {qtyParts.qty}
+                              </strong>
+                              <span style={{ fontSize: '11px', color: 'var(--color-text-3)' }}>
+                                {qtyParts.unit}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Evacuation Area (looked up by evacuation_center_id -> evacuation center name) */}
+                          <td>
+                            <div style={{ fontWeight: 600, color: 'var(--color-text-2)', fontSize: '12.5px' }}>
+                              {areaInfo.title}
+                            </div>
+                            {areaInfo.subtitle && (
+                              <div style={{ fontSize: '11px', color: 'var(--color-text-3)', display: 'flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}>
+                                <MapPin size={10} style={{ flexShrink: 0 }} />
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '180px' }} title={areaInfo.subtitle}>
+                                  {areaInfo.subtitle}
+                                </span>
+                              </div>
+                            )}
+                          </td>
+
+                          {/* Description (and return remark when rejected) */}
+                          <td>
+                            <div
+                              className="rr-description-cell"
+                              title={row.description || 'No description provided'}
+                            >
+                              {row.description?.trim() ? row.description : '—'}
+                            </div>
+                            {!external && isRejectedRow && row.validation_notes && (
+                              <div className="rr-return-remark-tag" title={`Return remark: ${row.validation_notes}`}>
+                                Remark: {row.validation_notes}
+                              </div>
+                            )}
+                          </td>
+
+                          {/* Status */}
+                          <td>
+                            {external ? (
+                              <Badge tone={row.validation?.tone || 'gray'}>
+                                {row.validation?.label || 'Pending'}
+                              </Badge>
+                            ) : (
+                              <Badge tone={monitoringState.tone || statusTone(monitoringState.key)}>
+                                {monitoringState.label}
+                              </Badge>
+                            )}
+                          </td>
+
+                          {/* Tracking Reference (Monitoring only) */}
+                          {!external && (
+                            <td>
+                              <div
+                                style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-2)', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                                onClick={() => handleTrackLive(row)}
+                                title="Inspect live tracking"
+                              >
+                                {row.handoff?.label || 'Awaiting handoff'}
+                              </div>
+                              {(row.handoff?.tracking_reference || row.tracking_reference) && (
+                                <div style={{ fontSize: '10.5px', color: '#0284c7', fontFamily: 'monospace' }}>
+                                  Ref: {row.handoff?.tracking_reference || row.tracking_reference}
+                                </div>
+                              )}
+                            </td>
+                          )}
+
+                          {/* Actions */}
+                          <td style={{ textAlign: 'right' }}>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
+                              {external ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="rr-icon-action-btn"
+                                    onClick={() => handleViewRequest(row)}
+                                    data-tooltip="View Request"
+                                    title="View Request"
+                                    aria-label="View Request"
+                                  >
+                                    <Eye size={15} />
+                                  </button>
+                                  {canApprove && (
+                                    <button
+                                      type="button"
+                                      className="rr-icon-action-btn is-danger"
+                                      onClick={() => handleOpenReturnModal(row)}
+                                      disabled={isProcessing}
+                                      data-tooltip="Return Request"
+                                      title="Return Request"
+                                      aria-label="Return Request"
+                                    >
+                                      <Undo2 size={15} />
+                                    </button>
+                                  )}
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="rr-icon-action-btn"
+                                    onClick={() => handleTrackLive(row)}
+                                    data-tooltip="Live Tracking"
+                                    title="Live Tracking"
+                                    aria-label="Live Tracking"
+                                  >
+                                    <Truck size={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="rr-icon-action-btn"
+                                    onClick={() => handleViewRequest(row)}
+                                    data-tooltip="View Request"
+                                    title="View Request"
+                                    aria-label="View Request"
+                                  >
+                                    <Eye size={15} />
+                                  </button>
+                                  {canApprove && isCompleted && (
+                                    <button
+                                      type="button"
+                                      className="rr-icon-action-btn"
+                                      onClick={() => open(row, 'return')}
+                                      data-tooltip="Return Assets"
+                                      title="Return Assets"
+                                      aria-label="Return Assets"
+                                    >
+                                      <RotateCw size={15} />
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div style={{ padding: '8px 14px', borderTop: '1px solid var(--color-border)' }}>
+              <PaginationBar meta={data?.requests || {}} onPageChange={setPage} label="requests" />
+            </div>
+          </section>
+        </>
       )}
 
       {/* Live Tracking & Handoff Inspection Drawer */}
@@ -714,6 +786,103 @@ export default function RequestWorkflowPage() {
         canApprove={canApprove}
         isProcessing={isProcessing}
       />
+
+      {/* Return Request Remark Modal (max 100 chars) */}
+      {returningRequest && (
+        <div className="modal-backdrop" role="presentation" onClick={handleCloseReturnModal}>
+          <section
+            className="modal-panel return-request-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Return Request ${returningRequest.request_id}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-head">
+              <h2>Return Request #{returningRequest.request_id}</h2>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Close modal"
+                onClick={handleCloseReturnModal}
+                disabled={isReturning}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitReturn} className="modal-form" noValidate>
+              <div className="modal-body">
+                {returnError && (
+                  <div className="form-error-banner" role="alert" style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '12px' }}>
+                    <AlertCircle size={14} style={{ flexShrink: 0 }} />
+                    <span>{returnError}</span>
+                  </div>
+                )}
+
+                <div className="rr-return-summary">
+                  <strong>{returningRequest.need?.item_name || returningRequest.need?.type || 'Resource Request'}</strong>
+                  <span>
+                    {returningRequest.need?.quantity_text || `${returningRequest.need?.quantity || 1} units`}
+                    {returningRequest.area?.label && returningRequest.area.label !== 'Area not recorded'
+                      ? ` · ${returningRequest.area.label}`
+                      : ''}
+                  </span>
+                </div>
+
+                <div className="form-field full-width" style={{ marginTop: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                    <label htmlFor="return-reason-input" style={{ margin: 0 }}>
+                      Remark / Reason for Return <span className="req-star">*</span>
+                    </label>
+                    <span className={`rr-char-counter ${returnReason.length >= 100 ? 'is-limit' : ''}`}>
+                      {returnReason.length}/100
+                    </span>
+                  </div>
+                  <textarea
+                    id="return-reason-input"
+                    rows={3}
+                    maxLength={100}
+                    value={returnReason}
+                    onChange={(event) => {
+                      setReturnReason(event.target.value.slice(0, 100))
+                      if (returnError) setReturnError('')
+                    }}
+                    placeholder="Enter remark or reason for returning this request (max 100 characters)..."
+                    className={`form-control ${returnError ? 'is-invalid' : ''}`}
+                    autoFocus
+                  />
+                </div>
+              </div>
+
+              <div className="modal-footer" style={{ justifyContent: 'flex-end', gap: '8px' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={handleCloseReturnModal}
+                  disabled={isReturning}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-submit-return"
+                  disabled={isReturning}
+                >
+                  {isReturning ? (
+                    <>
+                      <Loader2 size={15} className="spin-icon" /> Returning...
+                    </>
+                  ) : (
+                    <>
+                      <Undo2 size={15} /> Return Request
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </main>
   )
 }

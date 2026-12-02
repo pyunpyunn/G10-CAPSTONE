@@ -132,14 +132,6 @@ export default function RequestResourceModal({
     )
   }, [centers, evacuationCenterId])
 
-  const quickPresets = useMemo(() => {
-    const list = []
-    if (maxAvailable >= 5) list.push(5)
-    if (maxAvailable >= 10) list.push(10)
-    if (maxAvailable >= 25) list.push(25)
-    return list.filter((p) => p < maxAvailable)
-  }, [maxAvailable])
-
   if (!isOpen || !item) return null
 
   const rawQtyNum = parseInt(quantity, 10)
@@ -411,39 +403,9 @@ export default function RequestResourceModal({
             <div className="form-grid-2">
               {/* Interactive Quantity Stepper */}
               <div className="form-field full-width">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                  <label htmlFor="field-request-quantity">
-                    Quantity Needed <span className="req-star">*</span>
-                  </label>
-                  {/* Quick Presets */}
-                  <div className="req-preset-row" style={{ marginTop: 0 }}>
-                    {quickPresets.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        className={`preset-chip ${Number(quantity) === preset ? 'is-active' : ''}`}
-                        onClick={() => {
-                          setQuantity(preset)
-                          if (fieldErrors.quantity) setFieldErrors((prev) => ({ ...prev, quantity: null }))
-                          if (error) setError(null)
-                        }}
-                      >
-                        +{preset}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      className={`preset-chip preset-max ${Number(quantity) === maxAvailable ? 'is-active' : ''}`}
-                      onClick={() => {
-                        setQuantity(maxAvailable)
-                        if (fieldErrors.quantity) setFieldErrors((prev) => ({ ...prev, quantity: null }))
-                        if (error) setError(null)
-                      }}
-                    >
-                      Max ({maxAvailable})
-                    </button>
-                  </div>
-                </div>
+                <label htmlFor="field-request-quantity">
+                  Quantity Needed <span className="req-star">*</span>
+                </label>
 
                 <div className={`req-stepper-control ${fieldErrors.quantity ? 'is-invalid' : ''}`}>
                   <button

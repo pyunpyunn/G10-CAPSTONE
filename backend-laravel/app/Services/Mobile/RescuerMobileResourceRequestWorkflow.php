@@ -25,8 +25,14 @@ class RescuerMobileResourceRequestWorkflow
             return response()->json(['message' => 'Request priority cannot be saved until the database schema is updated.'], 503);
         }
 
+        $evacRules = ['required_without:location', 'nullable', 'string', 'max:255'];
+        if (Schema::hasTable('evacuation_centers')) {
+            $evacRules[] = Rule::exists('evacuation_centers', 'evacuation_center_id');
+        }
+
         $validated = $request->validate([
-            'location' => ['required', 'string', 'min:3', 'max:255'],
+            'evacuation_center_id' => $evacRules,
+            'location' => ['required_without:evacuation_center_id', 'nullable', 'string', 'min:3', 'max:255'],
             'cluster' => ['nullable', 'string', 'max:100'],
             'category' => ['required_without:request_category', 'nullable', Rule::in(['resource', 'personnel', 'vehicle'])],
             'request_category' => ['required_without:category', 'nullable', Rule::in(['resource', 'personnel', 'vehicle'])],
@@ -37,7 +43,9 @@ class RescuerMobileResourceRequestWorkflow
             'description' => ['required', 'string', 'min:5', 'max:1000'],
             'urgency_key' => ['nullable', 'string', 'max:50', Rule::exists('urgency_levels', 'urgency_key')],
         ], [
-            'location.required' => 'Location is required.',
+            'evacuation_center_id.required_without' => 'Evacuation center location is required.',
+            'evacuation_center_id.exists' => 'Select a valid evacuation center.',
+            'location.required_without' => 'Location is required.',
             'category.required_without' => 'Request type is required.',
             'request_category.required_without' => 'Request type is required.',
             'resource_type.required' => 'Need/category is required.',
@@ -52,13 +60,34 @@ class RescuerMobileResourceRequestWorkflow
         $now = now();
         $requestId = $this->nextRequestId();
 
+        $evacuationCenterId = trim((string) ($validated['evacuation_center_id'] ?? '')) ?: null;
+        $destinationLabel = trim((string) ($validated['location'] ?? '')) ?: null;
+
+        if (Schema::hasTable('evacuation_centers')) {
+            if ($evacuationCenterId) {
+                $centerName = DB::table('evacuation_centers')
+                    ->where('evacuation_center_id', $evacuationCenterId)
+                    ->value('name');
+                if ($centerName) {
+                    $destinationLabel = $centerName;
+                }
+            } elseif ($destinationLabel) {
+                $matchedId = DB::table('evacuation_centers')
+                    ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($destinationLabel)])
+                    ->value('evacuation_center_id');
+                if ($matchedId) {
+                    $evacuationCenterId = $matchedId;
+                }
+            }
+        }
+
         ResourceRequest::create($this->support->filterColumns('resource_requests', [
             'request_id' => $requestId,
             'request_source' => 'rescuer_mobile',
             'source_reference' => $activeEvent->event_id ?? null,
             'category' => $validated['category'] ?? $validated['request_category'],
-            'destination' => $validated['location'],
-            'evacuation_center_id' => null,
+            'destination' => $destinationLabel,
+            'evacuation_center_id' => $evacuationCenterId,
             'requested_by' => $user?->user_id,
             'handled_by' => $user?->user_id,
             'resource_type' => $validated['resource_type'],
@@ -140,22 +169,9 @@ class RescuerMobileResourceRequestWorkflow
 
     private function description(array $validated): ?string
     {
-        $parts = [];
-        $location = trim((string) ($validated['location'] ?? ''));
-        $cluster = trim((string) ($validated['cluster'] ?? ''));
         $description = trim((string) ($validated['description'] ?? ''));
 
-        if ($location !== '') {
-            $parts[] = 'Location: '.$location;
-        }
-        if ($cluster !== '') {
-            $parts[] = 'Cluster: '.$cluster;
-        }
-        if ($description !== '') {
-            $parts[] = $description;
-        }
-
-        return $parts ? implode("\n", $parts) : null;
+        return $description !== '' ? $description : null;
     }
 
     private function missingTableResponse(string $table): JsonResponse

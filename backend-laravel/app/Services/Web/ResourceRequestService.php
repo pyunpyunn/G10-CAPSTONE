@@ -227,12 +227,12 @@ class ResourceRequestService
         }
 
         $validated = $request->validate([
-            'validation_notes' => ['required', 'string', 'max:2000'],
+            'validation_notes' => ['required', 'string', 'max:100'],
             'missing_information' => ['nullable', 'string', 'max:2000'],
             'duplicate_request_id' => ['nullable', 'string', 'max:255'],
         ], [
             'validation_notes.required' => 'Add a clear reason before returning the request.',
-            'validation_notes.max' => 'Return reason must be shorter.',
+            'validation_notes.max' => 'Return reason must not exceed 100 characters.',
             'missing_information.max' => 'Missing information note must be shorter.',
         ]);
 

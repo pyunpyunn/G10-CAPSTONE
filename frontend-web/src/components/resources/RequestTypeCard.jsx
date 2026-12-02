@@ -38,14 +38,11 @@ export default function RequestTypeCard({
   const categoryLabel = getCategoryDisplay(item)
 
   // Progress bar fill calculation matching design proportions (5 boxes -> 25%, 8 kits -> 40%, 10 boxes -> 50%)
-  let progressPercent = 0
-  if (isOutOfStock) {
-    progressPercent = 0
-  } else if (isLowStock) {
-    progressPercent = Math.max(15, Math.min(85, Math.round((quantity / 20) * 100)))
-  } else {
-    progressPercent = 100
-  }
+  const progressPercent = isOutOfStock
+    ? 0
+    : isLowStock
+      ? Math.max(15, Math.min(85, Math.round((quantity / 20) * 100)))
+      : 100
 
   return (
     <article
@@ -124,7 +121,7 @@ export default function RequestTypeCard({
         </div>
       </div>
 
-      {/* Card Actions Footer: View specs & Request buttons */}
+      {/* Card Actions Footer: View details & Request buttons */}
       <div className="human-card-footer">
         <button
           type="button"
@@ -133,9 +130,9 @@ export default function RequestTypeCard({
             e.stopPropagation()
             onSelect?.(item)
           }}
-          title="View specs"
+          title="View details"
         >
-          View specs
+          View details
         </button>
 
         {isOutOfStock ? (
