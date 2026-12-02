@@ -100,6 +100,8 @@ export function RescuerSelect({
   accessibilityLabel,
   showLabel = true,
   highlightSelectedOption = false,
+  highlightedOptionIconSize = 28,
+  renderHighlightedOptionIcon,
   triggerTone = 'default',
   triggerLabel,
   triggerVariant = 'default',
@@ -119,6 +121,11 @@ export function RescuerSelect({
   accessibilityLabel?: string;
   showLabel?: boolean;
   highlightSelectedOption?: boolean;
+  highlightedOptionIconSize?: number;
+  renderHighlightedOptionIcon?: (
+    icon: keyof typeof MaterialCommunityIcons.glyphMap,
+    selected: boolean,
+  ) => ReactNode | null;
   triggerTone?: 'default' | 'nav';
   triggerLabel?: string;
   triggerVariant?: 'default' | 'trustedAction';
@@ -191,11 +198,13 @@ export function RescuerSelect({
                   {highlightSelectedOption ? (
                     <>
                       <View style={[styles.selectOptionIcon, value === item.key && styles.selectOptionIconSelected]}>
-                        <MaterialCommunityIcons
-                          name={item.icon || 'domain'}
-                          size={28}
-                          color={value === item.key ? palette.card : palette.navActive}
-                        />
+                        {renderHighlightedOptionIcon?.(item.icon || 'domain', value === item.key) || (
+                          <MaterialCommunityIcons
+                            name={item.icon || 'domain'}
+                            size={highlightedOptionIconSize}
+                            color={value === item.key ? palette.card : palette.navActive}
+                          />
+                        )}
                       </View>
                       <View style={styles.selectOptionContent}>
                         <Text style={[
