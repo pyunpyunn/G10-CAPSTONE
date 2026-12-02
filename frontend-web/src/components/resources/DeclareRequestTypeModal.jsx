@@ -101,7 +101,7 @@ export default function DeclareRequestTypeModal({
       onSuccess?.()
       onClose()
     } catch (err) {
-      setError(err?.response?.data?.message || err?.message || 'Failed to register request type.')
+      setError(err?.response?.data?.message || err?.message || 'Failed to add request type.')
     } finally {
       setSubmitting(false)
     }
@@ -119,11 +119,11 @@ export default function DeclareRequestTypeModal({
         className="modal-panel declare-type-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="Declare New Request Type"
+        aria-label="Add New Request Type"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
-          <h2>Declare New Request Type</h2>
+          <h2>Add New Request Type</h2>
           <button
             className="modal-close"
             type="button"
@@ -171,21 +171,28 @@ export default function DeclareRequestTypeModal({
                 </label>
                 {dbCategories.length > 0 ? (
                   <>
-                    <select
-                      id="field-category"
-                      name="category"
-                      value={formData.category}
-                      onChange={handleChange}
-                      className={`form-control ${fieldErrors.category ? 'is-invalid' : ''}`}
-                    >
-                      <option value="">-- Select from Database --</option>
-                      {dbCategories.map((c) => (
-                        <option key={c.key} value={c.category || c.label}>
-                          {c.label || c.category}
-                        </option>
-                      ))}
-                      <option value="__custom__">+ Enter new resource type...</option>
-                    </select>
+                    <div className="select-placeholder-wrap">
+                      <select
+                        id="field-category"
+                        name="category"
+                        value={formData.category}
+                        onChange={handleChange}
+                        className={`form-control ${fieldErrors.category ? 'is-invalid' : ''}`}
+                      >
+                        <option value="" hidden style={{ display: 'none' }} />
+                        {dbCategories.map((c) => (
+                          <option key={c.key} value={c.category || c.label}>
+                            {c.label || c.category}
+                          </option>
+                        ))}
+                        <option value="__custom__">+ Enter new resource type...</option>
+                      </select>
+                      {!formData.category && (
+                        <span className="select-placeholder-text" aria-hidden="true">
+                          Select resource type
+                        </span>
+                      )}
+                    </div>
 
                     {formData.category === '__custom__' && (
                       <input
@@ -291,15 +298,7 @@ export default function DeclareRequestTypeModal({
             </div>
           </div>
 
-          <div className="modal-footer">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={handleClose}
-              disabled={submitting}
-            >
-              Cancel
-            </button>
+          <div className="modal-footer" style={{ justifyContent: 'flex-end' }}>
             <button
               type="submit"
               className="btn btn-primary btn-submit-declare"
@@ -307,11 +306,11 @@ export default function DeclareRequestTypeModal({
             >
               {submitting ? (
                 <>
-                  <Loader2 size={16} className="spin-icon" /> Registering...
+                  <Loader2 size={16} className="spin-icon" /> Adding...
                 </>
               ) : (
                 <>
-                  <Plus size={16} /> Register Request Type
+                  <Plus size={16} /> Add Request Type
                 </>
               )}
             </button>

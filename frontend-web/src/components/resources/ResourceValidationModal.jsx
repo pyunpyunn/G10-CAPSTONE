@@ -223,12 +223,20 @@ export default function ResourceValidationModal({
                 />
               </div>
               <div className="full">
-                <label className="rr-mini-label">Validation notes</label>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <label className="rr-mini-label">{isReturn ? 'Remark / reason for return' : 'Validation notes'}</label>
+                  {isReturn && (
+                    <span className={`rr-char-counter ${(form.validation_notes || '').length >= 100 ? 'is-limit' : ''}`}>
+                      {(form.validation_notes || '').length}/100
+                    </span>
+                  )}
+                </div>
                 <textarea
                   value={form.validation_notes}
+                  maxLength={isReturn ? 100 : undefined}
                   readOnly={isReadOnly && !isForward}
-                  placeholder={isReturn ? 'Reason for returning this request...' : 'Validation result, beneficiary check, duplicate check, missing details...'}
-                  onChange={(event) => setField('validation_notes', event.target.value)}
+                  placeholder={isReturn ? 'Reason for returning this request (max 100 characters)...' : 'Validation result, beneficiary check, duplicate check, missing details...'}
+                  onChange={(event) => setField('validation_notes', isReturn ? event.target.value.slice(0, 100) : event.target.value)}
                 />
               </div>
               <div className="full">

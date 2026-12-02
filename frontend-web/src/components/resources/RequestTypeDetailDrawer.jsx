@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
+  AlertTriangle,
   ArrowRight,
   Boxes,
   Calendar,
@@ -21,9 +23,20 @@ export default function RequestTypeDetailDrawer({
 }) {
   const [copied, setCopied] = useState(false)
 
+  useEffect(() => {
+    if (!isOpen) return undefined
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose?.()
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, onClose])
+
   if (!isOpen || !item) return null
 
-  const isOutOfStock = Boolean(item.is_out_of_stock || item.quantity <= 0)
+  const quantity = Number(item.quantity ?? 0)
+  const isOutOfStock = Boolean(item.is_out_of_stock || quantity <= 0)
+  const isLowStock = !isOutOfStock && quantity <= 20
   const isNew = Boolean(item.is_new)
 
   const handleCopySku = () => {
@@ -34,51 +47,76 @@ export default function RequestTypeDetailDrawer({
     }
   }
 
-  return (
-    <div className="rr-drawer-backdrop" onClick={onClose} role="presentation">
-      <div
-        className="rr-drawer-container req-type-detail-drawer"
+  return createPortal(
+    <div className="modal-backdrop" onClick={onClose} role="presentation">
+      <section
+        className="modal-panel req-type-detail-modal"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={`Details for ${item.name}`}
+        aria-label={`Details for ${item.name || item.label}`}
       >
         {/* Header */}
-        <div className="rr-drawer-header">
+        <div className="modal-head">
           <div className="rr-drawer-title-group">
             <span className="rr-drawer-kicker">Resource Request Type Details</span>
-            <h2 className="rr-drawer-title">{item.name || item.label}</h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <h2 className="rr-drawer-title" style={{ margin: 0 }}>{item.name || item.label}</h2>
+              {isNew && (
+                <span className="human-new-badge" style={{ fontSize: '10px', padding: '2px 6px' }}>
+                  New
+                </span>
+              )}
+            </div>
           </div>
           <button
-            className="rr-drawer-close"
+            className="modal-close"
             type="button"
             onClick={onClose}
-            aria-label="Close drawer"
+            aria-label="Close modal"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
         {/* Body */}
-        <div className="rr-drawer-body">
+        <div className="modal-body">
           {/* Stock Status Banner */}
-          <div className={`rtd-stock-hero ${isOutOfStock ? 'hero-out-of-stock' : 'hero-in-stock'}`}>
+          <div
+            className={`rtd-stock-hero ${
+              isOutOfStock
+                ? 'hero-out-of-stock'
+                : isLowStock
+                  ? 'hero-low-stock'
+                  : 'hero-in-stock'
+            }`}
+          >
             <div className="hero-icon-box">
-              {isOutOfStock ? <XCircle size={28} /> : <CheckCircle2 size={28} />}
+              {isOutOfStock ? (
+                <XCircle size={26} />
+              ) : isLowStock ? (
+                <AlertTriangle size={26} />
+              ) : (
+                <CheckCircle2 size={26} />
+              )}
             </div>
             <div className="hero-info">
-              <span className="hero-kicker">Inventory Availability</span>
+              <span className="hero-kicker">Inventory Status</span>
               <div className="hero-status-title">
-                {isOutOfStock ? 'Currently Out of Stock' : 'In Stock & Ready for Dispatch'}
+                {isOutOfStock
+                  ? 'Out of Stock'
+                  : isLowStock
+                    ? 'Low Stock · Replenishment Recommended'
+                    : 'In Stock & Ready for Dispatch'}
               </div>
               <div className="hero-quantity">
-                <strong>{Number(item.quantity).toLocaleString()}</strong> {item.unit || 'units'} available
+                <strong>{isOutOfStock ? 0 : quantity.toLocaleString()}</strong> {item.unit || 'units'} available
               </div>
             </div>
           </div>
 
           {/* Specification Cards Grid */}
-          <div className="rtd-specs-grid">
+          <div className="rtd-specs-grid" style={{ marginBottom: 0 }}>
             <div className="rtd-spec-card">
               <span className="spec-label">Resource Category</span>
               <div className="spec-value">
@@ -106,7 +144,7 @@ export default function RequestTypeDetailDrawer({
             </div>
 
             <div className="rtd-spec-card">
-              <span className="spec-label">Resource Type</span>
+              <span className="spec-label">Classification</span>
               <div className="spec-value">
                 <Boxes size={15} />
                 <span>{item.type || 'Consumable'}</span>
@@ -134,7 +172,7 @@ export default function RequestTypeDetailDrawer({
         </div>
 
         {/* Footer */}
-        <div className="rr-drawer-footer rtd-drawer-footer" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div className="modal-footer">
           <button
             type="button"
             className="button secondary"
@@ -153,13 +191,13 @@ export default function RequestTypeDetailDrawer({
                 onRequestNow?.(item)
               }
             }}
-            style={{ marginLeft: 'auto' }}
           >
             <span>{isOutOfStock ? 'Item Out of Stock' : 'Request This Resource'}</span>
             {!isOutOfStock && <ArrowRight size={14} />}
           </button>
         </div>
-      </div>
-    </div>
+      </section>
+    </div>,
+    document.body,
   )
 }
