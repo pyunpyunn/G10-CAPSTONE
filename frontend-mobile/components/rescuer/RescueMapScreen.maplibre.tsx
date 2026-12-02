@@ -10,6 +10,13 @@ import { palette, radius, spacing } from '@/constants/resqTheme';
 import { getActivePack, getCachedCenterRoute, saveCachedCenterRoute } from '@/utils/navigationStore';
 import { navigationPackStatus } from '@/utils/navigationPacks';
 import { decodePolyline6, downsampleRouteCoordinates, rankEvacuationCenters, type Coordinate } from '@/utils/routeGeometry';
+import {
+  EvacuationCenterDetailsCard,
+  EvacuationCenterTypeIcon,
+  getEvacuationCenterIcon,
+  getEvacuationCenterRoadDistanceKm,
+  getEvacuationCenterTravelMetrics,
+} from './EvacuationCenterDetailsCard';
 import { ActionButton, EmptyState, RescuerSelect, SectionHeader } from './RescuerUI';
 
 type RescueMapProps = {
@@ -82,6 +89,12 @@ export function RescueMapScreen({
   const selectedCenter = visibleCenters.find((center) =>
     String(center.evacuation_center_id || center.center_id) === selectedCenterId
   ) || nearestCenter;
+  const selectedCenterKey = String(selectedCenter?.evacuation_center_id || selectedCenter?.center_id || '');
+  const selectedCenterDistance = centerDistances.find(({ center }) =>
+    String(center.evacuation_center_id || center.center_id) === selectedCenterKey
+  )?.distanceMeters;
+  const selectedRoadRoute = cachedRoute?.centerId === selectedCenterKey ? cachedRoute.route : null;
+  const selectedRoadDistanceKm = getEvacuationCenterRoadDistanceKm(selectedRoadRoute);
   const focusedAssignment = selectedAssignment || activeAssignment;
   const displayRoutePoints = useMemo(() => downsampleRouteCoordinates(routePoints, 800), [routePoints]);
   const activeAssignments = useMemo(() => assignments.filter((item) =>
@@ -348,11 +361,18 @@ export function RescueMapScreen({
             {visibleCenters.length ? (
               <RescuerSelect
                 title="Select evacuation center"
-                placeholder="Select evacuation center"
-                options={(centerDistances.length ? centerDistances.map(({ center }) => center) : visibleCenters).map((item, itemIndex) => ({
-                  key: String(item.evacuation_center_id || item.center_id || itemIndex),
-                  label: item.name || item.center_name || 'Evacuation center',
-                }))}
+                placeholder="Vacant evacuation centers"
+                options={(centerDistances.length ? centerDistances : visibleCenters.map((center) => ({ center, distanceMeters: null }))).map(({ center: item, distanceMeters }, itemIndex) => {
+                  const centerKey = String(item.evacuation_center_id || item.center_id || itemIndex);
+                  const centerRoute = cachedRoute?.centerId === centerKey ? cachedRoute.route : null;
+
+                  return {
+                    key: centerKey,
+                    label: item.name || item.center_name || 'Evacuation center',
+                    icon: getEvacuationCenterIcon(item),
+                    ...getEvacuationCenterTravelMetrics(distanceMeters, getEvacuationCenterRoadDistanceKm(centerRoute)),
+                  };
+                })}
                 value={selectedCenterId || String(nearestCenter?.evacuation_center_id || nearestCenter?.center_id || '')}
                 onChange={(value) => {
                   const center = visibleCenters.find((item: any) => String(item.evacuation_center_id || item.center_id) === value);
@@ -363,6 +383,19 @@ export function RescueMapScreen({
                 }}
                 accessibilityLabel="Choose evacuation center"
                 showLabel={false}
+                highlightSelectedOption
+                highlightedOptionIconSize={34}
+                renderHighlightedOptionIcon={(icon, isSelected) => (
+                  <EvacuationCenterTypeIcon
+                    icon={icon}
+                    size={34}
+                    color={isSelected ? palette.card : palette.navActive}
+                    backgroundColor={isSelected ? palette.nav : palette.secondary}
+                  />
+                )}
+                triggerTone="nav"
+                triggerLabel="Vacant evacuation centers"
+                triggerVariant="trustedAction"
               />
             ) : <Text style={styles.smallText}>No mapped evacuation centers available.</Text>}
             {position ? (
@@ -389,12 +422,6 @@ export function RescueMapScreen({
                     }}
                   />
                 ) : null}
-                {cachedRoute?.centerId === String(selectedCenter?.evacuation_center_id || selectedCenter?.center_id)
-                  && Number.isFinite(Number(cachedRoute.route?.distance_km ?? cachedRoute.route?.distance_m / 1000)) ? (
-                    <Text style={styles.rowMeta}>
-                      Road route: {Number(cachedRoute.route.distance_km ?? cachedRoute.route.distance_m / 1000).toFixed(1)} km
-                    </Text>
-                  ) : null}
               </>
             ) : <Text style={styles.rowMeta}>Follow GPS to calculate distances to mapped evacuation centers.</Text>}
             {routeLoading ? <Text style={styles.rowMeta}>Loading road route</Text> : null}
@@ -402,6 +429,12 @@ export function RescueMapScreen({
             {!tracking && position && <Text style={styles.rowMeta}>Using last saved device GPS. Tap Follow GPS to update your position.</Text>}
           </View>
         </View>
+
+        <EvacuationCenterDetailsCard
+          center={selectedCenter}
+          straightLineDistanceKm={selectedCenterDistance == null ? null : selectedCenterDistance / 1000}
+          roadDistanceKm={selectedRoadDistanceKm}
+        />
 
         {gpsError || routeError ? (
           <View style={styles.errorStrip}>
