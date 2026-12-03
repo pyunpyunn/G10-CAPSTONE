@@ -23,14 +23,15 @@ export async function getRescuers(params = {}) {
   writeSessionCache(paramsKey, {
     rescuers: {
       ...data.rescuers,
-      data: data.rescuers.data.map(({ responder_id, full_name, title, is_active }) => ({
-        responder_id,
-        full_name,
-        title,
-        is_active,
-      })),
-    },
-    team_options: data.team_options,
+        data: data.rescuers.data.map(({ responder_id, full_name, title, is_active, duty_status }) => ({
+          responder_id,
+          full_name,
+          title,
+          is_active,
+          duty_status,
+        })),
+      },
+        team_options: data.team_options,
   })
   return data
 }
@@ -97,8 +98,8 @@ export async function deleteRescuer(responderId) {
 }
 
 export async function getPersonnelRoles() { return (await shareInFlight('personnel-roles', () => api.get('/rescuers/roles'))).data.data }
-export async function savePersonnelRole(payload) { return (await (payload.role_id ? api.patch(`/rescuers/roles/${payload.role_id}`,payload) : api.post('/rescuers/roles',payload))).data.data }
-export async function deletePersonnelRole(roleId,replacementRoleId) { return (await api.delete(`/rescuers/roles/${roleId}`,{data:{replacement_role_id:replacementRoleId || null}})).data.data }
+export async function savePersonnelRole(payload) { return (await (payload.role_id ? api.patch(`/rescuers/roles/${payload.role_id}`, payload) : api.post('/rescuers/roles', payload))).data.data }
+export async function deletePersonnelRole(roleId, replacementRoleId) { return (await api.delete(`/rescuers/roles/${roleId}`, { data: { replacement_role_id: replacementRoleId || null } })).data.data }
 
 function getRosterCacheKey(params) {
   const paramsKey = JSON.stringify(Object.entries(params).sort(([left], [right]) => left.localeCompare(right)))

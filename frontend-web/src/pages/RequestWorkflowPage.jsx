@@ -34,8 +34,6 @@ import PageHeader from '../components/ui/PageHeader'
 import DataFilterBar from '../components/ui/DataFilterBar'
 import PaginationBar from '../components/ui/PaginationBar'
 import Badge from '../components/ui/Badge'
-import EmptyState from '../components/ui/EmptyState'
-import LoadingState from '../components/ui/LoadingState'
 import { canApproveRequests } from '../utils/personnelAccess'
 import ResourceRequestDetailDrawer from '../components/resources/ResourceRequestDetailDrawer'
 
@@ -116,7 +114,7 @@ export default function RequestWorkflowPage() {
   const [search, setSearch] = useState('')
   const [source, setSource] = useState('all')
   const [status, setStatus] = useState('all')
-  const [monitoringStatus, setMonitoringStatus] = useState('acknowledged')
+  const [monitoringStatus, setMonitoringStatus] = useState('all')
   const [urgency, setUrgency] = useState('all')
 
   // Live Tracking Drawer & Action States
@@ -152,7 +150,6 @@ export default function RequestWorkflowPage() {
   }, { pollingInterval: 30000, skipPollingIfUnfocused: true })
   const error = queryError?.message || ''
   const isInitialLoading = loading && !data
-  const hasBlockingError = Boolean(error && !data)
   // Navigate to editor/viewer
   const open = (row, mode) =>
     navigate(`/resources-requests/${row.request_id}/${mode}`, {
@@ -265,19 +262,43 @@ export default function RequestWorkflowPage() {
 
   const filteredRequests = rawRequests || []
 
-  const hasActiveFilters = search || source !== 'all' || (external ? status !== 'all' : monitoringStatus !== 'acknowledged') || urgency !== 'all'
+  const hasActiveFilters = search || source !== 'all' || (external ? status !== 'all' : monitoringStatus !== 'all') || urgency !== 'all'
 
   const handleResetFilters = () => {
     setSearch('')
     setSource('all')
     setStatus('all')
-    setMonitoringStatus('acknowledged')
     setUrgency('all')
     setPage(1)
   }
 
+  const externalStatusTabs = [
+    { key: 'needs_validation', label: 'Pending', count: Number(summary.needs_validation ?? 0) },
+    { key: 'verified', label: 'Validated', count: Number(summary.verified ?? 0) },
+    { key: 'forwarded', label: 'To Depot', count: Number(summary.forwarded ?? 0) },
+    { key: 'all_inbound', label: 'Total Inbound', count: Number(summary.all_requests_count ?? summary.total_requests ?? totalCount) },
+  ]
+
+  const monitoringStatusTabs = [
+    { key: 'acknowledged', label: 'Acknowledged', count: Number(summary.acknowledged_count ?? 0) },
+    { key: 'approved', label: 'Approved', count: Number(summary.approved_count ?? 0) },
+    { key: 'rejected', label: 'Rejected', count: Number(summary.rejected_count ?? summary.returned ?? 0) },
+    { key: 'delivered', label: 'Delivered', count: Number(summary.delivered_count ?? summary.delivered ?? 0) },
+  ]
+
+  const activeStatusTabs = external ? externalStatusTabs : monitoringStatusTabs
+  const activeSelectedStatus = external ? status : monitoringStatus
+  const toggleStatusPill = (key) => {
+    if (external) {
+      setStatus((current) => (current === key ? 'all' : key))
+    } else {
+      setMonitoringStatus((current) => (current === key ? 'all' : key))
+    }
+    setPage(1)
+  }
+
   const filtersConfig = [
-    ...(external ? [{
+    {
       id: 'source',
       label: 'Source',
       value: source,
@@ -289,7 +310,7 @@ export default function RequestWorkflowPage() {
         { value: 'hq_desk', label: 'HQ Desk' },
         { value: 'field_team', label: 'Field Teams' },
       ],
-    }] : []),
+    },
     {
       id: 'priority',
       label: 'Priority',
@@ -300,266 +321,116 @@ export default function RequestWorkflowPage() {
         ...(data?.options?.urgencies || []).map(item => ({ value: item.key, label: item.label })),
       ],
     },
-    ...(!external ? [{
-      id: 'status',
-      label: 'Status',
-      value: monitoringStatus,
-      onChange: (value) => { setMonitoringStatus(value); setPage(1) },
-      options: [
-        { value: 'all', label: 'All statuses' },
-        { value: 'acknowledged', label: 'Acknowledged' },
-        { value: 'approved', label: 'Approved' },
-        { value: 'rejected', label: 'Rejected' },
-        { value: 'delivered', label: 'Delivered' },
-      ],
-    }] : []),
   ]
 
   return (
-    <main className="ops-page resources-page">
+    <main className="ops-page resources-page request-monitoring-page">
       {/* ResQperation Native Page Header */}
       <PageHeader
         title={external ? 'External Requests' : 'Request Monitoring'}
         subtitle={data?.active_event?.name || (external ? 'Inbound relief requests for command review' : 'Active relief fulfillment and handoff tracking')}
       />
 
-      {isInitialLoading && <LoadingState />}
-      {hasBlockingError && <div className="form-error" role="alert">{error}</div>}
-
-      {!isInitialLoading && !hasBlockingError && (
-        <>
-          {/* Standby strip if no active disaster event */}
-          {!loading && !error && !data?.active_event && (
-            <div className="standby-strip">
-              <strong>No active disaster event</strong>
-              <span>Requests will be tracked against general relief inventory and depot reserves.</span>
+      {/* Unified Rescue Management Header & Status Toggle Behavior */}
+      <div className="rm-header">
+        <DataFilterBar
+          className="dispatch-inline-filter rm-filter"
+          filters={filtersConfig}
+          onReset={handleResetFilters}
+          trailing={
+            <div
+              className="rm-status-tabs"
+              aria-label={external ? 'Filter external requests by status' : 'Filter monitored requests by status'}
+            >
+              {activeStatusTabs.map(({ key, label, count }) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={activeSelectedStatus === key ? 'on' : ''}
+                  aria-pressed={activeSelectedStatus === key}
+                  onClick={() => toggleStatusPill(key)}
+                >
+                  <span>{label}</span>
+                  <span className="rm-status-count">{count.toLocaleString()}</span>
+                </button>
+              ))}
             </div>
-          )}
+          }
+        />
+        {!external && (
+          <button
+            type="button"
+            className="rm-primary-btn"
+            onClick={() => navigate('/resources-requests/new')}
+          >
+            <span>Add New Request</span>
+            <i><Plus size={15} /></i>
+          </button>
+        )}
+      </div>
 
-          {/* Success Notification Banner */}
-          {successToast && (
-            <div className="ra-success" role="status">
-              <CheckCircle2 size={16} style={{ color: '#16a34a', flexShrink: 0 }} />
-              <span>{successToast}</span>
-            </div>
-          )}
+      {successToast && (
+        <div className="ra-success rm-banner" role="status">
+          <CheckCircle2 size={16} style={{ color: '#16a34a', flexShrink: 0 }} />
+          <span>{successToast}</span>
+        </div>
+      )}
 
-          {error && <div className="form-error" role="alert">{error}</div>}
+      {error && (
+        <div className="form-error rm-banner" role="alert">{error}</div>
+      )}
 
-          {/* Top Toolbar: External matches Request Types (Filter top-left + Status pills beside Filter, no Refresh button) */}
-          {external ? (
-            <div className="req-types-toolbar">
-              <div className="req-types-toolbar-left">
-                <DataFilterBar
-                  className="dispatch-inline-filter req-types-inline-filter"
-                  filters={filtersConfig}
-                  onReset={handleResetFilters}
-                />
-
-                <div className="rr-stat-strip" aria-label="Request statistics summary">
-                  <div className="rr-stat-pill" title="Awaiting verification">
-                    <span className="pill-dot is-blue" />
-                    <span className="pill-k">Pending</span>
-                    <span className="pill-v">
-                      {Number(summary.needs_validation ?? 0).toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="rr-stat-pill" title="Validated by command">
-                    <span className="pill-dot is-amber" />
-                    <span className="pill-k">Validated</span>
-                    <span className="pill-v">
-                      {Number(summary.verified ?? 0).toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="rr-stat-pill" title="Warehouse handoffs">
-                    <span className="pill-dot is-green" />
-                    <span className="pill-k">To Depot</span>
-                    <span className="pill-v">
-                      {Number(summary.forwarded_today ?? 0).toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="rr-stat-pill" title="All logged intake requests">
-                    <span className="pill-dot is-gray" />
-                    <span className="pill-k">Total Inbound</span>
-                    <span className="pill-v">
-                      {Number(summary.total_requests ?? totalCount).toLocaleString()}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Request Monitoring Status Tabs (Acknowledged, Approved, Rejected, Delivered) + Add New Request (no Refresh button) */}
-              <div className="account-management-tabs-row">
-                <div className="account-management-tabs" role="tablist" aria-label="Request monitoring statuses">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={monitoringStatus === 'acknowledged'}
-                    className={monitoringStatus === 'acknowledged' ? 'active' : ''}
-                    onClick={() => { setMonitoringStatus('acknowledged'); setPage(1) }}
-                  >
-                    Acknowledged
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={monitoringStatus === 'approved'}
-                    className={monitoringStatus === 'approved' ? 'active' : ''}
-                    onClick={() => { setMonitoringStatus('approved'); setPage(1) }}
-                  >
-                    Approved
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={monitoringStatus === 'rejected'}
-                    className={monitoringStatus === 'rejected' ? 'active' : ''}
-                    onClick={() => { setMonitoringStatus('rejected'); setPage(1) }}
-                  >
-                    Rejected
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={monitoringStatus === 'delivered'}
-                    className={monitoringStatus === 'delivered' ? 'active' : ''}
-                    onClick={() => { setMonitoringStatus('delivered'); setPage(1) }}
-                  >
-                    Delivered
-                  </button>
-                </div>
-
-                <div className="account-management-tabs-actions">
-                  <button
-                    type="button"
-                    className="button review"
-                    onClick={() => navigate('/resources-requests/new')}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                  >
-                    <Plus size={15} />
-                    <span>Add New Request</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Filter & 4 Status Pills matching Request Types page (Filter left + Statuses right beside Filter) */}
-              <div className="req-types-toolbar">
-                <div className="req-types-toolbar-left">
-                  <DataFilterBar
-                    className="dispatch-inline-filter req-types-inline-filter"
-                    filters={filtersConfig}
-                    onReset={handleResetFilters}
-                  />
-
-                  <div className="rr-stat-strip" aria-label="Request monitoring status summary">
-                    <div className="rr-stat-pill" title="Received and acknowledged by TrackingAid">
-                      <span className="pill-dot is-blue" />
-                      <span className="pill-k">Acknowledged</span>
-                      <span className="pill-v">
-                        {Number(summary.acknowledged_count ?? 0).toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="rr-stat-pill" title="Approved and forwarded to TrackingAid">
-                      <span className="pill-dot is-green" />
-                      <span className="pill-k">Approved</span>
-                      <span className="pill-v">
-                        {Number(summary.approved_count ?? 0).toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="rr-stat-pill" title="Rejected - returned with remark">
-                      <span className="pill-dot is-red" />
-                      <span className="pill-k">Rejected</span>
-                      <span className="pill-v">
-                        {Number(summary.rejected_count ?? summary.returned ?? 0).toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="rr-stat-pill" title="Closed and completed by TrackingAid">
-                      <span className="pill-dot is-amber" />
-                      <span className="pill-k">Delivered</span>
-                      <span className="pill-v">
-                        {Number(summary.delivered_count ?? summary.delivered ?? 0).toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Main Content: Native ResQperation Panel matching Request Types UI */}
-          <section className="panel" aria-label={external ? 'For Approval Request List' : 'Request Monitoring List'}>
-            <div className="panel-head">
-              <span className="panel-title">
-                {external
-                  ? 'For Approval Request List'
-                  : monitoringStatus === 'acknowledged'
-                    ? 'Acknowledged Requests'
-                    : monitoringStatus === 'approved'
-                      ? 'Approved Requests'
-                      : monitoringStatus === 'rejected'
-                        ? 'Rejected Requests'
-                        : monitoringStatus === 'delivered'
-                          ? 'Delivered Requests'
-                          : 'Monitored Requests'}
-              </span>
-              <span className="rr-subtle">
-                {filteredRequests.length} of {totalCount} records
-              </span>
-            </div>
-
-            <div className="tbl-wrap compact-table">
-              <table>
-                <thead>
-                  {external ? (
-                    <tr>
-                      <th>Request ID</th>
-                      <th>Requestor</th>
-                      <th>Resource Needed</th>
-                      <th>Quantity</th>
-                      <th>Evacuation Area</th>
-                      <th>Description</th>
-                      <th>Status</th>
-                      <th style={{ textAlign: 'right' }}>Actions</th>
-                    </tr>
-                  ) : (
-                    <tr>
-                      <th>Request ID</th>
-                      <th>Requestor</th>
-                      <th>Resource Needed</th>
-                      <th>Quantity</th>
-                      <th>Evacuation Area</th>
-                      <th>Description</th>
-                      <th>Status</th>
-                      <th>Tracking Reference</th>
-                      <th style={{ textAlign: 'right' }}>Actions</th>
-                    </tr>
-                  )}
-                </thead>
-                <tbody>
-                  {loading && filteredRequests.length === 0 ? (
-                    <tr>
-                      <td colSpan={external ? 8 : 9} style={{ textAlign: 'center', padding: '36px 16px' }}>
-                        <LoadingState label="Loading requests..." />
-                      </td>
-                    </tr>
-                  ) : filteredRequests.length === 0 ? (
-                    <tr>
-                      <td colSpan={external ? 8 : 9} style={{ textAlign: 'center', padding: '36px 16px' }}>
-                        <EmptyState
-                          title="No resource requests found"
-                          message={
-                            hasActiveFilters
-                              ? 'No requests match your current search and filter criteria.'
-                              : external
-                                ? 'No external requests currently require approval.'
-                                : 'No requests found in this monitoring status.'
-                          }
-                        />
-                      </td>
-                    </tr>
-                  ) : (
+      {/* Main Content: Flush full-bleed table matching Rescue Management */}
+      <section
+        className="rm-table-panel"
+        aria-label={external ? 'For Approval Request List' : 'Request Monitoring List'}
+      >
+        <div className="tbl-wrap compact-table rm-table-wrap">
+          <table>
+            <thead>
+              {external ? (
+                <tr>
+                  <th>Request ID</th>
+                  <th>Requestor</th>
+                  <th>Resource Needed</th>
+                  <th>Quantity</th>
+                  <th>Evacuation Area</th>
+                  <th>Description</th>
+                  <th>Status</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
+                </tr>
+              ) : (
+                <tr>
+                  <th>Request ID</th>
+                  <th>Requestor</th>
+                  <th>Resource Needed</th>
+                  <th>Quantity</th>
+                  <th>Evacuation Area</th>
+                  <th>Description</th>
+                  <th>Status</th>
+                  <th>Tracking Reference</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
+                </tr>
+              )}
+            </thead>
+            <tbody>
+              {(isInitialLoading || (loading && filteredRequests.length === 0)) ? (
+                <tr>
+                  <td colSpan={external ? 8 : 9} className="rm-table-message">
+                    Loading requests…
+                  </td>
+                </tr>
+              ) : filteredRequests.length === 0 ? (
+                <tr>
+                  <td colSpan={external ? 8 : 9} className="rm-table-message">
+                    {hasActiveFilters
+                      ? 'No requests match your current filter criteria.'
+                      : external
+                        ? 'No external requests found'
+                        : 'No monitored requests'}
+                  </td>
+                </tr>
+              ) : (
                     filteredRequests.map((row) => {
                       const monitoringState = row.monitoring_status || {
                         key: row.status?.key || 'approved',
@@ -762,16 +633,12 @@ export default function RequestWorkflowPage() {
                       )
                     })
                   )}
-                </tbody>
-              </table>
-            </div>
+            </tbody>
+          </table>
+        </div>
 
-            <div style={{ padding: '8px 14px', borderTop: '1px solid var(--color-border)' }}>
-              <PaginationBar meta={data?.requests || {}} onPageChange={setPage} label="requests" />
-            </div>
-          </section>
-        </>
-      )}
+        <PaginationBar reference meta={data?.requests || {}} onPageChange={setPage} label="requests" />
+      </section>
 
       {/* Live Tracking & Handoff Inspection Drawer */}
       <ResourceRequestDetailDrawer

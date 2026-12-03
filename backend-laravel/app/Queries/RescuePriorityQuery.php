@@ -49,31 +49,46 @@ class RescuePriorityQuery
             ->selectRaw('area_address.purok_sitio as area_name, COUNT(DISTINCT area_household.household_id) as total_households')
             ->selectRaw("COUNT(DISTINCT CASE WHEN area_status.status_key IN ('unsafe', 'needs_help', 'needs_assistance') THEN area_household.household_id END) as impacted_households");
 
+        $hasMemberStatuses = Schema::hasTable('member_disaster_statuses') && Schema::hasTable('member_statuses');
+
         $areaVulnerability = HouseholdMember::query()->withoutGlobalScopes()->from('household_members as area_member')
             ->join('households as member_household', 'member_household.household_id', '=', 'area_member.household_id')
             ->join('addresses as member_address', 'member_address.address_id', '=', 'member_household.address_id')
             ->leftJoin('member_vulnerable_groups as member_group', 'member_group.member_id', '=', 'area_member.member_id')
-            ->leftJoin('member_disaster_statuses as vulnerable_report', fn ($join) => $join
-                ->on('vulnerable_report.member_id', '=', 'area_member.member_id')
-                ->where('vulnerable_report.disaster_id', $eventId))
-            ->leftJoin('member_statuses as vulnerable_status', 'vulnerable_status.status_id', '=', 'vulnerable_report.status_id')
             ->whereNull('area_member.deleted_at')->whereNull('member_household.deleted_at')
             ->whereIn('member_address.purok_id', HouseholdEligibilityQuery::puroks($barangayId))
             ->groupBy('member_address.purok_sitio')
             ->selectRaw('member_address.purok_sitio as area_name, COUNT(DISTINCT area_member.member_id) as total_members')
-            ->selectRaw("COUNT(DISTINCT CASE WHEN area_member.is_pwd = 1 OR area_member.is_senior = 1 OR area_member.is_pregnant = 1 OR member_group.member_id IS NOT NULL{$minorPredicate} THEN area_member.member_id END) as total_vulnerable_members")
-            ->selectRaw("COUNT(DISTINCT CASE WHEN (area_member.is_pwd = 1 OR area_member.is_senior = 1 OR area_member.is_pregnant = 1 OR member_group.member_id IS NOT NULL{$minorPredicate})
-                AND (vulnerable_status.status_key IS NULL OR vulnerable_status.status_key NOT IN ('safe', 'safe_at_home', 'evacuated'))
-                THEN area_member.member_id END) as vulnerable_members");
+            ->selectRaw("COUNT(DISTINCT CASE WHEN area_member.is_pwd = 1 OR area_member.is_senior = 1 OR area_member.is_pregnant = 1 OR member_group.member_id IS NOT NULL{$minorPredicate} THEN area_member.member_id END) as total_vulnerable_members");
+        if ($hasMemberStatuses) {
+            $areaVulnerability
+                ->leftJoin('member_disaster_statuses as vulnerable_report', fn ($join) => $join
+                    ->on('vulnerable_report.member_id', '=', 'area_member.member_id')
+                    ->where('vulnerable_report.disaster_id', $eventId))
+                ->leftJoin('member_statuses as vulnerable_status', 'vulnerable_status.status_id', '=', 'vulnerable_report.status_id')
+                ->selectRaw("COUNT(DISTINCT CASE WHEN (area_member.is_pwd = 1 OR area_member.is_senior = 1 OR area_member.is_pregnant = 1 OR member_group.member_id IS NOT NULL{$minorPredicate})
+                    AND (vulnerable_status.status_key IS NULL OR vulnerable_status.status_key NOT IN ('safe', 'safe_at_home', 'evacuated'))
+                    THEN area_member.member_id END) as vulnerable_members");
+        } else {
+            $areaVulnerability
+                ->selectRaw("COUNT(DISTINCT CASE WHEN area_member.is_pwd = 1 OR area_member.is_senior = 1 OR area_member.is_pregnant = 1 OR member_group.member_id IS NOT NULL{$minorPredicate}
+                    THEN area_member.member_id END) as vulnerable_members");
+        }
 
         $memberReports = HouseholdMember::query()->withoutGlobalScopes()->from('household_members as report_member')
-            ->leftJoin('member_disaster_statuses as member_report', fn ($join) => $join
-                ->on('member_report.member_id', '=', 'report_member.member_id')
-                ->where('member_report.disaster_id', $eventId))
-            ->leftJoin('member_statuses as report_status', 'report_status.status_id', '=', 'member_report.status_id')
             ->whereNull('report_member.deleted_at')->groupBy('report_member.household_id')
-            ->selectRaw('report_member.household_id, COUNT(DISTINCT report_member.member_id) as total_members')
-            ->selectRaw("COUNT(DISTINCT CASE WHEN report_status.status_key IS NULL OR report_status.status_key IN ('unknown', 'unchecked', 'unreported') THEN report_member.member_id END) as unreported_members");
+            ->selectRaw('report_member.household_id, COUNT(DISTINCT report_member.member_id) as total_members');
+        if ($hasMemberStatuses) {
+            $memberReports
+                ->leftJoin('member_disaster_statuses as member_report', fn ($join) => $join
+                    ->on('member_report.member_id', '=', 'report_member.member_id')
+                    ->where('member_report.disaster_id', $eventId))
+                ->leftJoin('member_statuses as report_status', 'report_status.status_id', '=', 'member_report.status_id')
+                ->selectRaw("COUNT(DISTINCT CASE WHEN report_status.status_key IS NULL OR report_status.status_key IN ('unknown', 'unchecked', 'unreported') THEN report_member.member_id END) as unreported_members");
+        } else {
+            $memberReports
+                ->selectRaw('COUNT(DISTINCT report_member.member_id) as unreported_members');
+        }
 
         $missingContact = $this->contactMissingExpression();
         $noContact = "CASE WHEN hd.last_reported_at IS NULL
