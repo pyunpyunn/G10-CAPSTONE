@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, FileText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import {
@@ -12,7 +12,6 @@ import {
 } from '../api/resourceRequestApi'
 import ResourceValidationModal from '../components/resources/ResourceValidationModal'
 import LoadingState from '../components/ui/LoadingState'
-import PageHeader from '../components/ui/PageHeader'
 import {
   buildCreatePayload,
   buildForwardPayload,
@@ -177,30 +176,39 @@ export default function ResourceRequestEditorPage() {
 
   return (
     <section className="page active resources-page resource-request-editor">
-      <PageHeader
-        title={editorTitle(mode)}
-        subtitle={payload?.area_label || 'Shared database records'}
-        actions={<button className="button secondary" type="button" onClick={closePage}><ArrowLeft size={15} />Back to requests</button>}
-      />
+      <div className="rr-editor-topbar">
+        <button className="rr-editor-back-btn" type="button" onClick={closePage}>
+          <ArrowLeft size={14} />
+          <span>Back to requests</span>
+        </button>
+        <div className="rr-editor-topbar-title">
+          <FileText size={15} aria-hidden="true" />
+          <span>{editorTitle(mode)}</span>
+          {requestId && <span className="rr-editor-id-pill">{requestId}</span>}
+        </div>
+      </div>
 
-      {isLoading ? <LoadingState /> : error ? <div className="form-error">{error}</div> : (
-        <ResourceValidationModal
-          mode={mode}
-          canApprove={canApprove}
-          form={form}
-          setForm={setForm}
-          options={options}
-          formError={formError}
-          isSaving={isSaving}
-          selectedRequestId={requestId}
-          onClose={closePage}
-          onSubmit={submitForm}
-          onValidate={validateAndForwardRequest}
-          onOpenReturn={openReturnPage}
-          onForward={forwardRequest}
-          onReturn={returnRequest}
-        />
-      )}
+      <div className="rr-editor-body">
+        {isLoading ? <LoadingState /> : error ? <div className="form-error">{error}</div> : (
+          <ResourceValidationModal
+            mode={mode}
+            canApprove={canApprove}
+            form={form}
+            setForm={setForm}
+            options={options}
+            requestRecord={payload?.request || null}
+            formError={formError}
+            isSaving={isSaving}
+            selectedRequestId={requestId}
+            onClose={closePage}
+            onSubmit={submitForm}
+            onValidate={validateAndForwardRequest}
+            onOpenReturn={openReturnPage}
+            onForward={forwardRequest}
+            onReturn={returnRequest}
+          />
+        )}
+      </div>
     </section>
   )
 }

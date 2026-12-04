@@ -10875,3 +10875,449 @@ main.tm-page {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Resource Request View & Editor: Full-bleed #203f5b Topbar & Clean Dossier / Sectioned Form */
+.main:has(.resource-request-editor) {
+  padding: 0 !important;
+}
+
+.resource-request-editor {
+  background: #eef2f7;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.rr-editor-topbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 18px;
+  margin: 0 0 14px;
+  background: #203f5b;
+  color: #ffffff;
+}
+
+.rr-editor-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.rr-editor-back-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: #ffffff;
+}
+
+.rr-editor-topbar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.rr-editor-id-pill {
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.rr-editor-body {
+  padding: 0 18px 24px;
+}
+
+.rr-dossier-wrap {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* White Dossier Hero Card */
+.rr-dossier-hero {
+  background: #ffffff;
+  border: 1px solid #d5dfe9;
+  border-top: 3px solid #203f5b;
+  border-radius: 10px;
+  padding: 14px 18px;
+  box-shadow: 0 1px 2px rgba(15, 28, 45, 0.04);
+}
+
+.rr-dossier-hero-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.rr-dossier-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: #203f5b;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.rr-dossier-hero-text {
+  flex: 1;
+  min-width: 200px;
+}
+
+.rr-dossier-eyebrow {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+
+.rr-dossier-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rr-dossier-title-row h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f1c2d;
+  line-height: 1.25;
+}
+
+.rr-dossier-code {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.rr-dossier-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.rr-dossier-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rr-dossier-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.rr-act-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.rr-act-btn.is-primary {
+  background: #203f5b;
+  border-color: #203f5b;
+  color: #ffffff;
+}
+
+.rr-act-btn.is-primary:hover:not(:disabled) {
+  background: #173149;
+}
+
+.rr-act-btn.is-warn {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.rr-act-btn.is-warn:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #ef4444;
+}
+
+/* Compact 4-Column KPI Strip */
+.rr-dossier-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.rr-dossier-kpi {
+  background: #ffffff;
+  border: 1px solid #d5dfe9;
+  border-radius: 10px;
+  padding: 10px 14px;
+  box-shadow: 0 1px 2px rgba(15, 28, 45, 0.03);
+}
+
+.rr-dossier-kpi small {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748b;
+  margin-bottom: 4px;
+}
+
+.rr-dossier-kpi b {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f1c2d;
+}
+
+.rr-dossier-kpi b.is-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  color: #0369a1;
+}
+
+.rr-dossier-kpi b.is-muted {
+  font-weight: 500;
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+
+/* Equal-Height Detail Cards */
+.rr-dossier-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.rr-dossier-card {
+  background: #ffffff;
+  border: 1px solid #d5dfe9;
+  border-radius: 10px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 2px rgba(15, 28, 45, 0.03);
+  display: flex;
+  flex-direction: column;
+}
+
+.rr-dossier-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #475569;
+}
+
+.rr-dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rr-dl-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 12.5px;
+  align-items: baseline;
+}
+
+.rr-dl-row:last-child {
+  border-bottom: 0;
+}
+
+.rr-dl-row dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.rr-dl-ico {
+  color: #94a3b8;
+  flex: none;
+}
+
+.rr-dl-row dd {
+  margin: 0;
+  color: #0f1c2d;
+  overflow-wrap: anywhere;
+}
+
+.rr-dl-row dd.is-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.rr-muted {
+  color: #94a3b8;
+  font-style: italic;
+}
+
+.rr-note-section {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+}
+
+.rr-note-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+}
+
+.rr-note-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #1e293b;
+  white-space: pre-wrap;
+  word-break: break-word;
+  flex: 1;
+}
+
+.rr-dossier-val-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+/* Editable Form Shell (Create / Edit / Validate / Return / Forward) */
+.rr-editor-form-shell {
+  background: #ffffff;
+  border: 1px solid #d5dfe9;
+  border-top: 3px solid #203f5b;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(15, 28, 45, 0.04);
+  overflow: hidden;
+}
+
+.rr-editor-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.rr-editor-form-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f1c2d;
+}
+
+.rr-editor-form-sub {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.rr-editor-sections {
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rr-editor-section {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.rr-form-grid-compact {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  .rr-dossier-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rr-dossier-cols,
+  .rr-form-grid-compact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .rr-editor-topbar {
+    padding: 10px 12px;
+  }
+
+  .rr-editor-body {
+    padding: 0 12px 18px;
+  }
+
+  .rr-dossier-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rr-dl-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
