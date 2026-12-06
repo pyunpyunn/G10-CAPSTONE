@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Network from 'expo-network';
 import { useIsFocused } from '@react-navigation/native';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Camera, GeoJSONSource, Layer, Map, Marker, type CameraRef } from '@maplibre/maplibre-react-native';
 import { api } from '@/api/client';
@@ -63,7 +63,6 @@ export function RescueMapScreen({
   const [selectedCenterId, setSelectedCenterId] = useState<string | null>(null);
   const [routePoints, setRoutePoints] = useState<Coordinate[]>([]);
   const [cachedRoute, setCachedRoute] = useState<CachedRoute>(null);
-  const [routeSource, setRouteSource] = useState('');
   const [routeError, setRouteError] = useState('');
   const [routeLoading, setRouteLoading] = useState(false);
   const [mapReady, setMapReady] = useState(false);
@@ -172,7 +171,6 @@ export function RescueMapScreen({
     setSelectedCenterId(id);
     setRoutePoints([]);
     setCachedRoute(null);
-    setRouteSource('');
     setRouteError('');
     setRouteLoading(false);
     try {
@@ -185,7 +183,6 @@ export function RescueMapScreen({
       setCachedRoute(saved);
       if (position && cachedRouteMatchesLocation(saved, center, position)) {
         setRoutePoints(routeCoordinates(saved.route));
-        setRouteSource('Saved road route');
         return;
       }
       if (position) void routeToSelectedCenter(center, position);
@@ -226,7 +223,6 @@ export function RescueMapScreen({
     }
     if (cachedRouteMatchesLocation(cachedRoute, centerOverride, positionOverride)) {
       setRoutePoints(routeCoordinates(cachedRoute?.route));
-      setRouteSource('Saved road route');
       setRouteError('');
       return;
     }
@@ -252,7 +248,6 @@ export function RescueMapScreen({
       const saved = { centerId, profile: 'auto' as const, origin, destination, route, updatedAt: new Date().toISOString() };
       setCachedRoute(saved);
       setRoutePoints(coordinates);
-      setRouteSource(tracking ? 'Current road route' : 'Road route from last saved GPS');
       void saveCachedCenterRoute(centerId, 'auto', origin, destination, route).catch((error) => {
         console.error('Evacuation-center route could not be saved for offline reuse.', error);
       });
@@ -261,7 +256,6 @@ export function RescueMapScreen({
         setRouteError(error.response?.data?.message || error.userMessage || error.message || 'Unable to load this road route.');
         if (cachedRoute && routeCoordinates(cachedRoute.route).length > 1) {
           setRoutePoints(routeCoordinates(cachedRoute.route));
-          setRouteSource('Showing saved route; live route refresh failed.');
         }
       }
     } finally {
@@ -361,7 +355,7 @@ export function RescueMapScreen({
             {visibleCenters.length ? (
               <RescuerSelect
                 title="Select evacuation center"
-                placeholder="Vacant evacuation centers"
+                placeholder="View evacuation centers"
                 options={(centerDistances.length ? centerDistances : visibleCenters.map((center) => ({ center, distanceMeters: null }))).map(({ center: item, distanceMeters }, itemIndex) => {
                   const centerKey = String(item.evacuation_center_id || item.center_id || itemIndex);
                   const centerRoute = cachedRoute?.centerId === centerKey ? cachedRoute.route : null;
@@ -394,39 +388,23 @@ export function RescueMapScreen({
                   />
                 )}
                 triggerTone="nav"
-                triggerLabel="Vacant evacuation centers"
-                triggerVariant="trustedAction"
+                triggerLabel="View evacuation centers"
+                triggerVariant="trustedActionCompact"
               />
             ) : <Text style={styles.smallText}>No mapped evacuation centers available.</Text>}
-            {position ? (
-              <>
-                <Text style={styles.rowMeta}>Distances from your GPS (straight-line)</Text>
-                <ScrollView nestedScrollEnabled style={styles.centerDistanceList}>
-                  {centerDistances.map(({ center, distanceMeters }, index) => (
-                    <View key={String(center.evacuation_center_id || center.center_id)} style={styles.centerDistanceRow}>
-                      <Text style={styles.centerDistanceName}>
-                        {index === 0 ? 'Nearest · ' : ''}{center.name || center.center_name || 'Evacuation center'}
-                      </Text>
-                      <Text style={styles.centerDistanceValue}>{(distanceMeters / 1000).toFixed(1)} km</Text>
-                    </View>
-                  ))}
-                </ScrollView>
-                {nearestCenter ? (
-                  <ActionButton
-                    label={`Route to nearest · ${(centerDistances[0].distanceMeters / 1000).toFixed(1)} km`}
-                    icon="navigate-outline"
-                    disabled={routeLoading}
-                    onPress={() => {
-                      centerSelectionManuallyChosen.current = false;
-                      void selectCenter(nearestCenter);
-                    }}
-                  />
-                ) : null}
-              </>
-            ) : <Text style={styles.rowMeta}>Follow GPS to calculate distances to mapped evacuation centers.</Text>}
-            {routeLoading ? <Text style={styles.rowMeta}>Loading road route</Text> : null}
-            {!!routeSource && <Text style={styles.rowMeta}>{routeSource}</Text>}
-            {!tracking && position && <Text style={styles.rowMeta}>Using last saved device GPS. Tap Follow GPS to update your position.</Text>}
+            {visibleCenters.length ? (
+              <ActionButton
+                label="Route to nearest"
+                icon="navigate-outline"
+                loading={routeLoading}
+                disabled={!nearestCenter}
+                onPress={() => {
+                  if (!nearestCenter) return;
+                  centerSelectionManuallyChosen.current = false;
+                  void selectCenter(nearestCenter);
+                }}
+              />
+            ) : null}
           </View>
         </View>
 
@@ -495,11 +473,17 @@ const styles = StyleSheet.create({
   },
   layerHeader: {
     minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-    paddingHorizontal: spacing.md, backgroundColor: palette.secondary,
+    paddingHorizontal: spacing.sm, backgroundColor: palette.secondary,
   },
   layerTitle: { flex: 1, color: palette.text, fontSize: 13, fontWeight: '800' },
   layerCount: { color: palette.textSoft, fontSize: 12, fontWeight: '800' },
-  layerContent: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
+  layerContent: {
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.sm,
+    backgroundColor: palette.secondary,
+  },
   layerItem: {
     minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     gap: spacing.sm, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: palette.border,
@@ -507,11 +491,6 @@ const styles = StyleSheet.create({
   layerItemSelected: { backgroundColor: palette.secondary },
   rowText: { flex: 1 },
   rowTitle: { color: palette.text, fontSize: 13, fontWeight: '900' },
-  rowMeta: { marginTop: 2, color: palette.textSoft, fontSize: 12, fontWeight: '700' },
-  centerDistanceList: { maxHeight: 160 },
-  centerDistanceRow: { minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, borderBottomWidth: 1, borderBottomColor: palette.border },
-  centerDistanceName: { flex: 1, color: palette.text, fontSize: 12, fontWeight: '700' },
-  centerDistanceValue: { color: palette.navActive, fontSize: 12, fontWeight: '900' },
   errorStrip: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderRadius: radius.md,
     padding: spacing.sm, backgroundColor: '#96202012',

@@ -128,7 +128,7 @@ export function RescuerSelect({
   ) => ReactNode | null;
   triggerTone?: 'default' | 'nav';
   triggerLabel?: string;
-  triggerVariant?: 'default' | 'trustedAction';
+  triggerVariant?: 'default' | 'trustedAction' | 'trustedActionCompact';
 }) {
   const [open, setOpen] = useState(false);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
@@ -143,13 +143,23 @@ export function RescuerSelect({
         style={[
           styles.select,
           triggerTone === 'nav' && styles.selectNav,
-          triggerVariant === 'trustedAction' && styles.selectTrustedAction,
+          (triggerVariant === 'trustedAction' || triggerVariant === 'trustedActionCompact') && styles.selectTrustedAction,
+          triggerVariant === 'trustedActionCompact' && styles.selectTrustedActionCompact,
         ]}
         onPress={() => setOpen(true)}
       >
-        <Text style={[styles.selectValue, triggerTone === 'nav' && styles.selectValueNav]} numberOfLines={2}>{triggerLabel || selected}</Text>
+        <Text
+          style={[
+            styles.selectValue,
+            triggerTone === 'nav' && styles.selectValueNav,
+            triggerVariant === 'trustedActionCompact' && styles.selectValueCentered,
+          ]}
+          numberOfLines={2}
+        >
+          {triggerLabel || selected}
+        </Text>
         <Ionicons
-          name={triggerVariant === 'trustedAction' ? 'arrow-forward' : 'chevron-down'}
+          name={triggerVariant === 'default' ? 'chevron-down' : 'arrow-forward'}
           size={18}
           color={triggerTone === 'nav' ? palette.card : palette.textSoft}
         />
@@ -441,6 +451,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
   },
+  selectTrustedActionCompact: {
+    minHeight: 44,
+  },
   selectValue: {
     flex: 1,
     color: palette.text,
@@ -451,6 +464,9 @@ const styles = StyleSheet.create({
     color: palette.card,
     fontSize: 15,
     fontWeight: '700',
+  },
+  selectValueCentered: {
+    textAlign: 'center',
   },
   selectOverlay: {
     flex: 1,
