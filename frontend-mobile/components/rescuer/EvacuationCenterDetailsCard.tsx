@@ -60,8 +60,12 @@ export function EvacuationCenterDetailsCard({
           />
         </View>
         <View style={styles.titleBlock}>
-          <Text style={styles.title}>{center.name || center.center_name || 'Evacuation center'}</Text>
-          <Text style={styles.meta}>{center.address || 'Address unavailable'}</Text>
+          <Text style={styles.title} numberOfLines={1}>
+            {center.name || center.center_name || 'Evacuation center'}
+          </Text>
+          <Text style={styles.meta} numberOfLines={1}>
+            {center.address || 'Address unavailable'}
+          </Text>
         </View>
       </View>
       <View style={styles.metrics}>
