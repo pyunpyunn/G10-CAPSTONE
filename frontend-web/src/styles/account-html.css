@@ -114,3 +114,450 @@
 .account-html .role-table td{font-size:11px;line-height:1.5}
 .account-html .role-table tbody tr:nth-child(even){background:#f8fafd}
 .account-html .role-table code{font-size:10px;overflow-wrap:anywhere}
+
+/* Full-bleed Rescue Management header bar for Account Management */
+.account-html .bar{
+  width:100%;
+  max-width:none;
+  margin:0 0 16px;
+  padding:12px 18px;
+  gap:10px;
+  background:#203f5b;
+  color:#ffffff;
+  border:0;
+  border-radius:0;
+}
+.account-html .bar .seg{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:0;
+  background:transparent;
+  border:0;
+  border-radius:0;
+}
+.account-html .bar .seg button{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  height:auto;
+  padding:6px 12px;
+  border-radius:99px;
+  border:1px solid rgba(255,255,255,.6);
+  background:rgba(255,255,255,.9);
+  color:#203f5b;
+  font-size:12px;
+  font-weight:500;
+  white-space:nowrap;
+  transition:background .15s ease,border-color .15s ease,color .15s ease;
+}
+.account-html .bar .seg button:hover:not([aria-selected=true]):not(:disabled){
+  background:#ffffff;
+  border-color:#ffffff;
+}
+.account-html .bar .seg button.on,
+.account-html .bar .seg button[aria-selected=true]{
+  background:#102238;
+  border-color:#102238;
+  color:#ffffff;
+}
+.account-html .bar .seg button small{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:18px;
+  height:18px;
+  padding:0 5px;
+  border-radius:9999px;
+  font-size:11px;
+  font-weight:700;
+  line-height:1;
+  opacity:1;
+  background:rgba(15,28,45,.11);
+  color:inherit;
+  font-variant-numeric:tabular-nums;
+}
+.account-html .bar .seg button.on small,
+.account-html .bar .seg button[aria-selected=true] small{
+  background:rgba(255,255,255,.2);
+  color:#ffffff;
+}
+.account-html .bar > .btn:not(.p){
+  height:36px;
+  padding:0 14px;
+  border-radius:99px;
+  border:1px solid rgba(255,255,255,.55);
+  background:rgba(255,255,255,.08);
+  color:#ffffff;
+  font-size:12.5px;
+  font-weight:500;
+  transition:background .15s ease,border-color .15s ease;
+}
+.account-html .bar > .btn:not(.p):hover:not(:disabled){
+  background:rgba(255,255,255,.16);
+  border-color:#ffffff;
+}
+.account-html .bar > .btn.bar-create-btn{
+  height:38px;
+  padding:0 6px 0 16px;
+  border-radius:99px;
+  border:1px solid #ffffff;
+  background:#ffffff;
+  color:#203f5b;
+  font-size:13px;
+  font-weight:500;
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  transition:background .15s ease,border-color .15s ease;
+}
+.account-html .bar > .btn.bar-create-btn:hover:not(:disabled){
+  background:#f8fafc;
+}
+.account-html .bar > .btn.bar-create-btn i{
+  display:grid;
+  place-items:center;
+  width:26px;
+  height:26px;
+  border-radius:50%;
+  background:rgba(32,63,91,.12);
+  font-style:normal;
+  transition:transform .25s ease;
+}
+.account-html .bar > .btn.bar-create-btn:hover:not(:disabled) i{
+  transform:rotate(90deg);
+}
+@media(max-width:600px){
+  .account-html .bar{padding:10px 12px;gap:8px}
+}
+
+/* Improved Account Management Layout: Compact Cards, White Dossier Hero, Roster Search & Status Dots, Equal-Height Cards */
+.account-html{
+  background:#eef2f7;
+  font:12px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+.account-html .bar{
+  margin-bottom:12px;
+}
+.account-html .grid{
+  width:100%;
+  max-width:none;
+  margin:0;
+  padding:0 18px 18px;
+  grid-template-columns:minmax(245px, 275px) minmax(0, 1fr);
+  gap:12px;
+}
+.account-html .ros,
+.account-html .card{
+  background:#ffffff;
+  border:1px solid #d5dfe9;
+  border-radius:10px;
+  box-shadow:0 1px 2px rgba(15,28,45,.04);
+}
+.account-html .ros{
+  padding:10px 12px;
+  top:12px;
+}
+.account-html .rh{
+  font-size:13px;
+  margin-bottom:8px;
+}
+.account-html .ros-search{
+  position:relative;
+  display:flex;
+  align-items:center;
+  margin-bottom:8px;
+}
+.account-html .ros-search-icon{
+  position:absolute;
+  left:9px;
+  color:#64748b;
+  pointer-events:none;
+}
+.account-html .ros-search input{
+  height:32px;
+  padding:0 28px 0 30px;
+  border:1px solid #cbd5e1;
+  border-radius:8px;
+  background:#f8fafc;
+  font-size:12px;
+  transition:border-color .15s ease,background .15s ease,box-shadow .15s ease;
+}
+.account-html .ros-search input:focus{
+  background:#ffffff;
+  border-color:#203f5b;
+  box-shadow:0 0 0 2px rgba(32,63,91,.12);
+  outline:none;
+}
+.account-html .ros-search-clear{
+  position:absolute;
+  right:5px;
+  width:20px;
+  height:20px;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  color:#64748b;
+  display:grid;
+  place-items:center;
+  cursor:pointer;
+}
+.account-html .ros-search-clear:hover{
+  background:#e2e8f0;
+  color:#0f1c2d;
+}
+.account-html .ros-team-filter{
+  margin-bottom:2px;
+}
+.account-html .l{
+  font-size:9.5px;
+  letter-spacing:.06em;
+  color:#64748b;
+}
+.account-html .ros select{
+  height:32px;
+  font-size:12px;
+  border-color:#cbd5e1;
+  background:#f8fafc;
+}
+.account-html .rl{
+  gap:4px;
+  margin:8px 0;
+}
+.account-html .row{
+  padding:6px 8px;
+  border-radius:8px;
+  border-color:#e2e8f0;
+  transition:background .15s ease,border-color .15s ease;
+}
+.account-html .row:hover:not(.sel){
+  background:#f8fafc;
+  border-color:#cbd5e1;
+}
+.account-html .row.sel{
+  background:#203f5b;
+  border-color:#203f5b;
+  color:#ffffff;
+}
+.account-html .row.sel .av{
+  background:rgba(255,255,255,.18);
+  color:#ffffff;
+}
+.account-html .rt{
+  flex:1;
+}
+.account-html .rt b{
+  font-size:12px;
+  text-transform:capitalize;
+}
+.account-html .rt small{
+  font-size:10.5px;
+  color:#64748b;
+}
+.account-html .row.sel .rt small{
+  color:#cbd5e1;
+}
+.account-html .av.s{
+  width:26px;
+  height:26px;
+  font-size:10px;
+}
+.account-html .ros-status-dot{
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  flex:none;
+  background:#94a3b8;
+}
+.account-html .ros-status-dot[data-tone=green]{background:#16a34a}
+.account-html .ros-status-dot[data-tone=blue]{background:#2563eb}
+.account-html .ros-status-dot[data-tone=amber]{background:#d97706}
+.account-html .ros-status-dot[data-tone=red]{background:#dc2626}
+.account-html .row.sel .ros-status-dot{
+  box-shadow:0 0 0 2px rgba(255,255,255,.35);
+}
+.account-html .pgn{
+  padding-top:6px;
+  border-top:1px solid #eef2f7;
+  font-size:11.5px;
+}
+.account-html .pgn .btn{
+  width:28px;
+  height:28px;
+}
+
+/* Compact white executive dossier Profile Header Card */
+.account-html .card.hd{
+  background:#ffffff;
+  color:#0f1c2d;
+  border:1px solid #d5dfe9;
+  border-top:3px solid #203f5b;
+  padding:12px 16px 10px;
+  margin-bottom:10px;
+}
+.account-html .hd .hdr{
+  gap:12px;
+}
+.account-html .hd .l{
+  color:#64748b;
+}
+.account-html .hd .who h1{
+  font-size:17px;
+  font-weight:700;
+  color:#0f1c2d;
+  text-transform:capitalize;
+}
+.account-html .hd .sub{
+  font-size:11.5px;
+  color:#475569;
+  margin-top:1px;
+}
+.account-html .hd .av{
+  background:#203f5b;
+  color:#ffffff;
+  width:44px;
+  height:44px;
+  font-size:15px;
+}
+.account-html .hd .btn.p{
+  background:#203f5b;
+  border-color:#203f5b;
+  color:#ffffff;
+  height:32px;
+  padding:0 14px;
+  font-size:12px;
+}
+.account-html .hd .btn.p:hover:not(:disabled){
+  background:#173149;
+  border-color:#173149;
+}
+.account-html .hd .btn:not(.p){
+  background:#ffffff;
+  border-color:#cbd5e1;
+  color:#0f1c2d;
+  height:32px;
+  padding:0 12px;
+  font-size:12px;
+}
+.account-html .hd .btn:not(.p):hover:not(:disabled){
+  background:#f8fafc;
+  border-color:#94a3b8;
+}
+.account-html .hd .chip{
+  background:#f1f5f9;
+  border-color:#cbd5e1;
+  color:#475569;
+  font-size:11px;
+  padding:2px 9px;
+}
+.account-html .hd .chip[data-tone=green]{
+  background:#f0fdf4;
+  border-color:#bbf7d0;
+  color:#166534;
+}
+.account-html .hd .chip i{
+  box-shadow:none;
+}
+.account-html .profile-duty-footer{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-top:10px;
+  padding-top:8px;
+  border-top:1px solid #eef2f7;
+}
+.account-html .hd .duty-status-control > label{
+  color:#475569;
+  font-size:11.5px;
+}
+.account-html .duty-status-select select{
+  height:30px;
+  font-size:11.5px;
+}
+
+/* Compact KPI summary strip */
+.account-html .kp{
+  gap:10px;
+  margin-bottom:10px;
+}
+.account-html .k{
+  background:#ffffff;
+  border:1px solid #d5dfe9;
+  border-radius:10px;
+  padding:8px 12px;
+  box-shadow:0 1px 2px rgba(15,28,45,.03);
+}
+.account-html .k small{
+  font-size:9.5px;
+  color:#64748b;
+  margin-bottom:2px;
+}
+.account-html .k b{
+  font-size:13px;
+  color:#0f1c2d;
+}
+
+/* Compact equal-height About & Emergency Contact cards */
+.account-html .cols{
+  gap:10px;
+  margin-bottom:10px;
+  align-items:stretch;
+}
+.account-html .cols > .card{
+  height:100%;
+  margin-bottom:0;
+}
+.account-html .card{
+  padding:12px 14px;
+  margin-bottom:10px;
+}
+.account-html .card h3,
+.account-html .card .card-heading{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  margin:0 0 6px;
+  font-size:10.5px;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:.06em;
+  color:#475569;
+}
+.account-html .dr{
+  grid-template-columns:112px 1fr;
+  gap:8px;
+  padding:5px 0;
+  font-size:12px;
+  border-bottom:1px solid #f1f5f9;
+}
+.account-html .dr dt{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  color:#64748b;
+  font-weight:500;
+}
+.account-html .dr-icon{
+  display:inline-flex;
+  color:#94a3b8;
+  flex:none;
+}
+.account-html .dr dd{
+  color:#0f1c2d;
+}
+.account-html .chip{
+  font-size:11px;
+  padding:2px 8px;
+  background:#f1f5f9;
+  border-color:#d5dfe9;
+  color:#1e293b;
+}
+@media(max-width:900px){
+  .account-html .grid{grid-template-columns:minmax(0,1fr);padding:0 14px 18px}
+}
+@media(max-width:600px){
+  .account-html .grid{padding:0 12px 18px}
+  .account-html .dr{grid-template-columns:1fr;gap:2px}
+}

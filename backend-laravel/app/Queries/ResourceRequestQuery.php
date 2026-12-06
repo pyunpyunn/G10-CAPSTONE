@@ -45,7 +45,7 @@ class ResourceRequestQuery
     {
         $search=trim((string)$request->query('search',''));$rawStatus=strtolower(trim((string)$request->query('status','all')));$status=in_array($rawStatus,['acknowledged','approved','rejected','delivered'],true)?$rawStatus:$this->presenter->statusKey($rawStatus);$statusId=trim((string)$request->query('status_id',''));$source=$this->presenter->sourceKey((string)$request->query('source','all'));$category=$this->presenter->categoryKey((string)$request->query('category','all'));$purok=trim((string)$request->query('purok','all'));$eventId=trim((string)$request->query('event_id',''));$core=$request->boolean('core');$period=$this->periodKey((string)$request->query('period','week'));$q=$this->requestQuery();
         if($search!=='')$q->where(function($x)use($search):void{$x->where('rr.request_id','like',"%$search%")->orWhere('rr.request_source','like',"%$search%")->orWhere('rr.source_reference','like',"%$search%")->orWhere('rr.requested_by','like',"%$search%")->orWhere('rr.resource_type','like',"%$search%")->orWhere('rr.item_name','like',"%$search%")->orWhere('rr.description','like',"%$search%")->orWhere('ec.name','like',"%$search%")->orWhere('ec.osm_address','like',"%$search%");});
-        if($status!=='all')$this->applyStatusFilter($q,$status);if($statusId!=='')$q->where('rr.status_id',$statusId);if($source!=='all')$q->where('rr.request_source',$source);if($category!=='all')$q->whereRaw("LOWER(REPLACE(REPLACE(rr.category, ' ', '_'), '-', '_')) = ?", [$category]);if($purok!==''&&$purok!=='all')$q->where(fn($x)=>$x->where('ec.name','like',"%$purok%")->orWhere('ec.osm_address','like',"%$purok%")->orWhere('rr.description','like',"%$purok%")->orWhere('rr.evacuation_center_id','like',"%$purok%"));if($eventId!==''&&$eventId!=='all')$q->where(fn($x)=>$x->where('rr.source_reference',$eventId)->orWhere('ec.current_event_id',$eventId));
+        if($status!=='all'&&$status!=='all_inbound')$this->applyStatusFilter($q,$status);if($statusId!=='')$q->where('rr.status_id',$statusId);if($source!=='all')$q->where('rr.request_source',$source);if($category!=='all')$q->whereRaw("LOWER(REPLACE(REPLACE(rr.category, ' ', '_'), '-', '_')) = ?", [$category]);if($purok!==''&&$purok!=='all')$q->where(fn($x)=>$x->where('ec.name','like',"%$purok%")->orWhere('ec.osm_address','like',"%$purok%")->orWhere('rr.description','like',"%$purok%")->orWhere('rr.evacuation_center_id','like',"%$purok%"));if($eventId!==''&&$eventId!=='all')$q->where(fn($x)=>$x->where('rr.source_reference',$eventId)->orWhere('ec.current_event_id',$eventId));
         $urgency = strtolower(trim((string) $request->query('urgency', $request->query('priority', 'all'))));
         if (in_array($urgency, ['low', 'medium', 'high', 'critical'], true)) {
             if (Schema::hasColumn('resource_requests', 'urgency_id') && Schema::hasTable('urgency_levels')) {
@@ -56,7 +56,9 @@ class ResourceRequestQuery
         }
 
         if ($request->query('workflow') === 'approval') {
-            $q->whereIn('rr.validation_status', ['needs_validation', 'returned']);
+            if ($status === 'all') {
+                $q->whereIn('rr.validation_status', ['needs_validation', 'returned']);
+            }
         } elseif ($request->query('workflow') === 'monitoring') {
             if ($status === 'all') {
                 $q->where(fn ($query) => $query
@@ -87,6 +89,10 @@ class ResourceRequestQuery
             if ($status === 'delivered') {
                 $q->where('rrs.status_key', 'delivered')
                     ->orWhere('rr.validation_status', 'fulfilled');
+                return;
+            }
+            if ($status === 'verified') {
+                $q->whereIn('rr.validation_status', ['verified', 'validated']);
                 return;
             }
             $q->where('rr.validation_status', $status);
@@ -146,6 +152,7 @@ class ResourceRequestQuery
             'acknowledged'=>$this->trackingAid->acknowledgedRequestCount(),
             'forwarded_today'=>$today,
             'total_requests'=>(int)ResourceRequest::query()->where('created_at','>=',$start)->count(),
+            'all_requests_count'=>(int)ResourceRequest::query()->count(),
             'returned'=>(int)($counts['returned']??0),
             'cancelled'=>(int)($counts['cancelled']??0),
             'status_ids'=>$this->statusIds(),

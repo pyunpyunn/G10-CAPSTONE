@@ -18,7 +18,7 @@ export default function RequestTypesPage() {
   const perPage = 10
   const [category, setCategory] = useState('all')
   const [status, setStatus] = useState('all')
-  const [sort, setSort] = useState('newest')
+  const [sort, setSort] = useState('all')
   const [search, setSearch] = useState('')
 
   // UI Interactive States
@@ -37,7 +37,7 @@ export default function RequestTypesPage() {
         per_page: perPage,
         category,
         status,
-        sort,
+        sort: sort === 'all' ? 'newest' : sort,
         search,
       }),
     [page, perPage, category, status, sort, search],
@@ -45,7 +45,6 @@ export default function RequestTypesPage() {
 
   const { data, error, loading, refresh } = useModuleData(loader)
   const isInitialLoading = loading && !data
-  const hasBlockingError = Boolean(error && !data)
 
   // Extract pagination, items, summary & categories
   const cardsPagination = data?.cards || data?.inventory || {}
@@ -87,27 +86,12 @@ export default function RequestTypesPage() {
 
   const handleResetFilters = () => {
     setCategory('all')
-    setStatus('all')
-    setSort('newest')
+    setSort('all')
     setSearch('')
     setPage(1)
   }
 
   const filtersConfig = [
-    {
-      id: 'status',
-      label: 'Stock Status',
-      value: status,
-      onChange: (value) => {
-        setStatus(value)
-        setPage(1)
-      },
-      options: [
-        { value: 'all', label: 'All stock statuses' },
-        { value: 'in_stock', label: 'In Stock' },
-        { value: 'out_of_stock', label: 'Out of Stock' },
-      ],
-    },
     {
       id: 'category',
       label: 'Resource Type',
@@ -130,176 +114,175 @@ export default function RequestTypesPage() {
         setPage(1)
       },
       options: [
-        { value: 'newest', label: 'Newest First' },
-        { value: 'highest_stock', label: 'Highest Stock' },
-        { value: 'lowest_stock', label: 'Lowest Stock' },
-        { value: 'name_asc', label: 'Name (A-Z)' },
+        { value: 'all', label: 'Newest First' },
+        { value: 'quantity_desc', label: 'Highest Stock' },
+        { value: 'name', label: 'Name (A-Z)' },
       ],
     },
   ]
 
+  const totalTypesCount = Number(summary.catalog_total_types ?? summary.total_types ?? items.length)
+  const inStockCount = Number(summary.catalog_in_stock ?? summary.in_stock_count ?? 0)
+  const outOfStockCount = Number(summary.catalog_out_of_stock ?? summary.out_of_stock_count ?? 0)
+  const totalUnitsCount = Number(summary.catalog_total_units ?? summary.total_available_units ?? 0)
+
   return (
-    <main className="ops-page resources-page">
-      {/* ResQperation Native Page Header */}
-      <PageHeader
-        title="Request Types"
-        subtitle="Relief goods catalog, stock availability, and emergency dispatch assets"
-      />
+      <main className="ops-page resources-page request-monitoring-page">
+        {/* ResQperation Native Page Header */}
+        <PageHeader
+          title="Request Types"
+          subtitle="Relief goods catalog, stock availability, and emergency dispatch assets"
+        />
 
-      {isInitialLoading && <LoadingState />}
-      {hasBlockingError && (
-        <div style={{ padding: '36px 16px', textAlign: 'center' }}>
-          <div className="form-error" role="alert" style={{ maxWidth: '400px', margin: '0 auto 12px' }}>
-            {error}
-          </div>
-        </div>
-      )}
+                {/* Unified Rescue Management Header & Status Toggle Behavior */}
+                <div className="rm-header">
+                  <DataFilterBar
+                    className="dispatch-inline-filter rm-filter"
+                    filters={filtersConfig}
+                    onReset={handleResetFilters}
+                    trailing={
+                      <div className="rm-status-tabs" aria-label="Filter request types by stock status">
+                        <button
+                          type="button"
+                          className=""
+                          title="Show all cataloged request types"
+                          onClick={() => {
+                            setStatus('all')
+                            setPage(1)
+                          }}
+                        >
+                          <span>Total Types</span>
+                          <span className="rm-status-count">{totalTypesCount.toLocaleString()}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={status === 'in_stock' ? 'on' : ''}
+                          aria-pressed={status === 'in_stock'}
+                          title="Filter items in stock"
+                          onClick={() => {
+                            setStatus((current) => (current === 'in_stock' ? 'all' : 'in_stock'))
+                            setPage(1)
+                          }}
+                        >
+                          <span>In Stock</span>
+                          <span className="rm-status-count">{inStockCount.toLocaleString()}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={status === 'out_of_stock' ? 'on' : ''}
+                          aria-pressed={status === 'out_of_stock'}
+                          title="Filter items out of stock"
+                          onClick={() => {
+                            setStatus((current) => (current === 'out_of_stock' ? 'all' : 'out_of_stock'))
+                            setPage(1)
+                          }}
+                        >
+                          <span>Out of Stock</span>
+                          <span className="rm-status-count">{outOfStockCount.toLocaleString()}</span>
+                        </button>
+                        <span className="rm-status-chip" title="Total available units in depot">
+                          <span>Total Units</span>
+                          <span className="rm-status-count">{totalUnitsCount.toLocaleString()}</span>
+                        </span>
+                      </div>
+          }
+        />
 
-      {!isInitialLoading && !hasBlockingError && (
-        <>
-          {/* Success Notification Banner */}
-          {successToast && (
-            <div className="ra-success" role="status">
-              <CheckCircle2 size={16} style={{ color: '#16a34a', flexShrink: 0 }} />
-              <span>{successToast}</span>
+                    <button
+                      type="button"
+                      className="rm-primary-btn"
+                      onClick={() => setIsDeclareModalOpen(true)}
+                    >
+                      <span>Add Request Type</span>
+                      <i><Plus size={15} /></i>
+                    </button>
+                  </div>
+
+                  {/* Success Notification Banner */}
+                  {successToast && (
+                    <div className="ra-success rm-banner" role="status">
+                      <CheckCircle2 size={16} style={{ color: '#16a34a', flexShrink: 0 }} />
+                      <span>{successToast}</span>
+                    </div>
+                  )}
+
+                  {/* Main Content: Scrollable Catalog Cards & Pinned Pagination */}
+                  <section className="rm-table-panel" aria-label="List of Request Types">
+                    <div className="rm-cards-body">
+                      {isInitialLoading || (loading && items.length === 0) ? (
+                        <div style={{ padding: '36px 16px', textAlign: 'center' }}>
+                          <LoadingState label="Loading request types catalog..." />
+                        </div>
+                          ) : error ? (
+                          <div style={{ padding: '36px 16px', textAlign: 'center' }}>
+                            <div className="form-error" role="alert" style={{ maxWidth: '400px', margin: '0 auto 12px' }}>
+                              {error}
+                            </div>
             </div>
+                            ) : items.length === 0 ? (
+                            <div style={{ padding: '36px 16px', textAlign: 'center' }}>
+                              <EmptyState
+                                title={!isCatalogConnected ? 'TrackingAid Disconnected' : 'No request types found'}
+                                message={
+                                  !isCatalogConnected
+                                    ? 'No data available because TrackingAid is disconnected. Please connect to the TrackingAid network to view live inventory.'
+                                    : 'No catalog resources matched your active filters or search query.'
+                                }
+                              />
+                            </div>
+                            ) : (
+                            <div className="req-types-card-grid">
+                              {items.map((item, index) => (
+                                <RequestTypeCard
+                                  key={item.id || item.sku || index}
+                                  item={item}
+                                  isSelected={Boolean(selectedItem && (selectedItem.id === item.id || (selectedItem.sku && selectedItem.sku === item.sku)))}
+                                  onSelect={handleSelectItem}
+                                  onRequestNow={handleRequestNow}
+                                />
+              ))}
+                          </div>
           )}
+                        </div>
 
-          {/* Unified Top Toolbar: Filter (top-left) + Status Pills (right of filter) + Add Request Type (right-aligned) */}
-          <div className="req-types-toolbar">
-            <div className="req-types-toolbar-left">
-              <DataFilterBar
-                className="dispatch-inline-filter req-types-inline-filter"
-                filters={filtersConfig}
-                onReset={handleResetFilters}
-              />
-
-              <div className="rr-stat-strip" aria-label="Request types summary">
-                <div className="rr-stat-pill" title="Cataloged emergency items">
-                  <span className="pill-dot is-blue" />
-                  <span className="pill-k">Total Types</span>
-                  <span className="pill-v">{Number(summary.total_types ?? items.length).toLocaleString()}</span>
-                </div>
-                <div className="rr-stat-pill" title="Ready for allocation">
-                  <span className="pill-dot is-green" />
-                  <span className="pill-k">In Stock</span>
-                  <span className="pill-v">{Number(summary.in_stock_count ?? 0).toLocaleString()}</span>
-                </div>
-                <div className="rr-stat-pill" title="Needs depot replenishment">
-                  <span className="pill-dot is-amber" />
-                  <span className="pill-k">Out of Stock</span>
-                  <span className="pill-v">{Number(summary.out_of_stock_count ?? 0).toLocaleString()}</span>
-                </div>
-                <div className="rr-stat-pill" title="Depot warehouse stock">
-                  <span className="pill-dot is-gray" />
-                  <span className="pill-k">Total Units</span>
-                  <span className="pill-v">{Number(summary.total_available_units ?? 0).toLocaleString()}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="account-management-tabs-actions">
-              <button
-                type="button"
-                className="button review"
-                onClick={() => setIsDeclareModalOpen(true)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-              >
-                <Plus size={15} />
-                <span>Add Request Type</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Main Content: Single List of Request Types with Status */}
-          <section className="panel" aria-label="List of Request Types">
-            <div className="panel-head">
-              <span className="panel-title">List of Request Types</span>
-              <span className="rr-subtle">
-                {items.length} of {cardsPagination.total ?? items.length} types
-              </span>
-            </div>
-
-            {loading && items.length === 0 ? (
-              <div style={{ padding: '36px 16px', textAlign: 'center' }}>
-                <LoadingState label="Loading request types catalog..." />
-              </div>
-            ) : error ? (
-              <div style={{ padding: '36px 16px', textAlign: 'center' }}>
-                <div className="form-error" role="alert" style={{ maxWidth: '400px', margin: '0 auto 12px' }}>
-                  {error}
-                </div>
-              </div>
-            ) : items.length === 0 ? (
-              <div style={{ padding: '36px 16px', textAlign: 'center' }}>
-                <EmptyState
-                  title={!isCatalogConnected ? 'TrackingAid Disconnected' : 'No request types found'}
-                  message={
-                    !isCatalogConnected
-                      ? 'No data available because TrackingAid is disconnected. Please connect to the TrackingAid network to view live inventory.'
-                      : 'No catalog resources matched your active filters or search query.'
-                  }
-                />
-              </div>
-            ) : (
-              <div style={{ padding: '16px' }}>
-                <div className="req-types-card-grid">
-                  {items.map((item, index) => (
-                    <RequestTypeCard
-                      key={item.id || item.sku || index}
-                      item={item}
-                      isSelected={Boolean(selectedItem && (selectedItem.id === item.id || (selectedItem.sku && selectedItem.sku === item.sku)))}
-                      onSelect={handleSelectItem}
-                      onRequestNow={handleRequestNow}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {cardsPagination.total > cardsPagination.per_page && (
-              <div style={{ padding: '12px 18px', borderTop: '1px solid var(--color-border-subtle, #f1f5f9)' }}>
                 <PaginationBar
+                  reference
                   meta={cardsPagination}
                   onPageChange={setPage}
                   label="request types"
                 />
-              </div>
-            )}
-          </section>
-        </>
-      )}
+              </section>
 
-      {/* Request Type Details Pop-up Modal */}
-      <RequestTypeDetailDrawer
-        item={selectedItem}
-        isOpen={isDetailOpen}
-        onClose={() => {
-          setIsDetailOpen(false)
-          setSelectedItem(null)
-        }}
-        onRequestNow={handleRequestNow}
-      />
+              {/* Request Type Details Pop-up Modal */}
+              <RequestTypeDetailDrawer
+                item={selectedItem}
+                isOpen={isDetailOpen}
+                onClose={() => {
+                  setIsDetailOpen(false)
+                  setSelectedItem(null)
+                }}
+                onRequestNow={handleRequestNow}
+              />
 
-      {/* Declare New Type Modal */}
-      <DeclareRequestTypeModal
-        isOpen={isDeclareModalOpen}
-        onClose={() => setIsDeclareModalOpen(false)}
-        onSuccess={handleDeclareSuccess}
-      />
+              {/* Declare New Type Modal */}
+              <DeclareRequestTypeModal
+                isOpen={isDeclareModalOpen}
+                onClose={() => setIsDeclareModalOpen(false)}
+                onSuccess={handleDeclareSuccess}
+              />
 
-      {/* Interactive Resource Request Modal */}
-      {isRequestModalOpen && requestModalItem && (
-        <RequestResourceModal
-          item={requestModalItem}
-          isOpen={isRequestModalOpen}
-          onClose={() => {
-            setIsRequestModalOpen(false)
-            setRequestModalItem(null)
-          }}
-          onSuccess={handleRequestSuccess}
-        />
-      )}
-    </main>
-  )
+              {/* Interactive Resource Request Modal */}
+              {isRequestModalOpen && requestModalItem && (
+                <RequestResourceModal
+                  item={requestModalItem}
+                  isOpen={isRequestModalOpen}
+                  onClose={() => {
+                    setIsRequestModalOpen(false)
+                    setRequestModalItem(null)
+                  }}
+                  onSuccess={handleRequestSuccess}
+                />
+              )}
+            </main>
+            )
 }
