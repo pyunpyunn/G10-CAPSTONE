@@ -66,19 +66,24 @@ class ResourceRequestQuery
                     ->orWhereIn('rr.validation_status', ['verified', 'validated', 'forwarded', 'fulfilled', 'returned', 'rejected']));
             }
         }
-        $p=$q->orderByRaw("CASE WHEN rr.validation_status = 'needs_validation' THEN 0 WHEN rr.validation_status = 'verified' THEN 1 ELSE 2 END")->orderByDesc('rr.created_at')->paginate(\App\Http\Requests\ListRequest::clampPerPage($request->query('per_page')));return[$p,$core,$period];
+        if ($request->query('workflow') === 'monitoring') {
+            $q->orderByRaw('COALESCE(rr.updated_at, rr.released_for_tracking_at, rr.created_at) DESC');
+        } else {
+            $q->orderByRaw("CASE WHEN rr.validation_status = 'needs_validation' THEN 0 WHEN rr.validation_status = 'verified' THEN 1 ELSE 2 END")
+                ->orderByDesc('rr.created_at');
+        }
+        $p=$q->paginate(\App\Http\Requests\ListRequest::clampPerPage($request->query('per_page')));return[$p,$core,$period];
     }
     private function applyStatusFilter($query, string $status): void
     {
         $query->where(function ($q) use ($status): void {
             if ($status === 'acknowledged') {
                 $q->where('rrs.status_key', 'acknowledged')
-                    ->orWhere(fn ($inner) => $inner->whereNull('rrs.status_key')->where('rr.validation_status', 'forwarded'));
+                    ->orWhere(fn ($inner) => $inner->whereNull('rrs.status_key')->whereIn('rr.validation_status', ['verified', 'validated', 'forwarded']));
                 return;
             }
             if ($status === 'approved') {
-                $q->where('rrs.status_key', 'approved')
-                    ->orWhere(fn ($inner) => $inner->whereNull('rrs.status_key')->whereIn('rr.validation_status', ['verified', 'validated']));
+                $q->where('rrs.status_key', 'approved');
                 return;
             }
             if ($status === 'rejected') {
@@ -124,11 +129,11 @@ class ResourceRequestQuery
         $today=ResourceRequest::query()->whereBetween('released_for_tracking_at',[Carbon::today(),Carbon::today()->endOfDay()])->count();
         $acknowledgedCount = ResourceRequest::query()->from('resource_requests as rr')
             ->leftJoin('resource_request_status as rrs', 'rrs.status_id', '=', 'rr.status_id')
-            ->where(fn ($q) => $q->where('rrs.status_key', 'acknowledged')->orWhere(fn ($inner) => $inner->whereNull('rrs.status_key')->where('rr.validation_status', 'forwarded')))
+            ->where(fn ($q) => $q->where('rrs.status_key', 'acknowledged')->orWhere(fn ($inner) => $inner->whereNull('rrs.status_key')->whereIn('rr.validation_status', ['verified', 'validated', 'forwarded'])))
             ->count();
         $approvedCount = ResourceRequest::query()->from('resource_requests as rr')
             ->leftJoin('resource_request_status as rrs', 'rrs.status_id', '=', 'rr.status_id')
-            ->where(fn ($q) => $q->where('rrs.status_key', 'approved')->orWhere(fn ($inner) => $inner->whereNull('rrs.status_key')->whereIn('rr.validation_status', ['verified', 'validated'])))
+            ->where('rrs.status_key', 'approved')
             ->count();
         $rejectedCount = ResourceRequest::query()->from('resource_requests as rr')
             ->leftJoin('resource_request_status as rrs', 'rrs.status_id', '=', 'rr.status_id')
@@ -246,8 +251,7 @@ class ResourceRequestQuery
     public function statusId(string $status): ?int
     {
         $key = match ($this->presenter->statusKey($status)) {
-            'verified' => 'approved',
-            'forwarded' => 'acknowledged',
+            'verified', 'forwarded' => 'acknowledged',
             'returned' => 'returned',
             'cancelled' => 'cancelled',
             'fulfilled' => 'delivered',
@@ -256,6 +260,9 @@ class ResourceRequestQuery
         $this->statusKeyIds ??= ResourceRequestStatus::query()->pluck('status_id', 'status_key')->map(fn ($id) => (int) $id)->all();
         if (isset($this->statusKeyIds[$key])) {
             return $this->statusKeyIds[$key];
+        }
+        if ($key === 'acknowledged' && isset($this->statusKeyIds['approved'])) {
+            return $this->statusKeyIds['approved'];
         }
         if (in_array($key, ['returned', 'cancelled'], true) && isset($this->statusKeyIds['rejected'])) {
             return $this->statusKeyIds['rejected'];

@@ -37,11 +37,11 @@ class ResourceRequestPresenter
         if (in_array($statusKey, ['rejected', 'returned'], true) || $valKey === 'returned') {
             return ['key' => 'rejected', 'label' => 'Rejected', 'tone' => 'red'];
         }
-        if ($statusKey === 'acknowledged' || in_array($liveStage, ['acknowledged', 'loading', 'dispatched', 'in_transit', 'arrived'], true)) {
-            return ['key' => 'acknowledged', 'label' => 'Acknowledged', 'tone' => 'blue'];
-        }
-        if ($statusKey === 'approved' || in_array($valKey, ['verified', 'forwarded'], true)) {
+        if ($statusKey === 'approved' || $liveStage === 'approved') {
             return ['key' => 'approved', 'label' => 'Approved', 'tone' => 'green'];
+        }
+        if ($statusKey === 'acknowledged' || in_array($liveStage, ['acknowledged', 'loading', 'dispatched', 'in_transit', 'arrived'], true) || in_array($valKey, ['verified', 'forwarded'], true)) {
+            return ['key' => 'acknowledged', 'label' => 'Acknowledged', 'tone' => 'blue'];
         }
         return ['key' => 'pending', 'label' => 'Pending', 'tone' => 'amber'];
     }
@@ -89,7 +89,17 @@ class ResourceRequestPresenter
                 ];
             }
 
-            if (in_array($trackingStatus, ['acknowledged', 'received', 'received_by_trackingaid', 'approved'], true)) {
+            if ($trackingStatus === 'approved') {
+                return [
+                    'label' => 'Approved',
+                    'tone' => 'green',
+                    'live_stage' => 'approved',
+                    'tracking_reference' => $tracking['tracking_reference'] ?? $row->tracking_reference,
+                    'meta' => ($tracking['updated_at'] ?? null) ? 'approved '.$this->time($tracking['updated_at']) : null,
+                ];
+            }
+
+            if (in_array($trackingStatus, ['acknowledged', 'received', 'received_by_trackingaid'], true)) {
                 return [
                     'label' => 'Acknowledged',
                     'tone' => 'green',
