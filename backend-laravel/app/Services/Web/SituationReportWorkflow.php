@@ -42,7 +42,6 @@ class SituationReportWorkflow
                 'included_sections' => $validated['included_sections'] ?? array_keys(\App\Support\SituationReportSections::LABELS),
                 'generated_at' => $now->toDateTimeString(),
             ]);
-            $summary=app(SituationReportSync::class)->apply($summary,$validated['_external_sync'] ?? null);
             $scope = app(SituationHouseholdScope::class)->apply($summary, $validated);
             $summary = $scope;
             DB::table('situation_reports')->insert([

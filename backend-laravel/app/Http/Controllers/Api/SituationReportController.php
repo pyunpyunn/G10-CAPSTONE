@@ -33,11 +33,6 @@ class SituationReportController extends Controller
         return $this->service->sitios();
     }
 
-    public function sync(Request $request): JsonResponse
-    {
-        return $this->service->sync($request);
-    }
-
     public function store(Request $request): JsonResponse
     {
         return $this->service->store($request);

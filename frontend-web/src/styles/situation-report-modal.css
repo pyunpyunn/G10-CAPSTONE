@@ -1,0 +1,126 @@
+.sitrep-details-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 15000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(15 28 45 / 48%);
+}
+
+.sitrep-details-dialog {
+  width: min(460px, 100%);
+  max-height: min(760px, calc(100dvh - 32px));
+  overflow: auto;
+  border: 1px solid #d0d9e4;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgb(15 23 42 / 32%);
+  color: #0a1520;
+  font: 12px/1.5 Aptos, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+.sitrep-details-body {
+  padding: 18px 20px 10px;
+}
+
+.sitrep-details-body h2 {
+  margin: 0 0 12px;
+  color: #1f3e5a;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sitrep-details-field {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.sitrep-details-field label {
+  font-weight: 650;
+}
+
+.sitrep-details-field em {
+  color: #962020;
+  font-style: normal;
+}
+
+.sitrep-details-field input,
+.sitrep-details-field select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  border: 1px solid #b0bfce;
+  border-radius: 9px;
+  padding: 0 12px;
+  background: #f2f4f7;
+  color: #0a1520;
+  font: inherit;
+}
+
+.sitrep-details-field input[readonly] {
+  background: #edf1f6;
+}
+
+.sitrep-details-field :focus-visible {
+  outline: 2px solid #2a5a90;
+  outline-offset: 2px;
+}
+
+.sitrep-details-error {
+  margin: 0 0 10px;
+  border: 1px solid #962020;
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: #0a1520;
+  background: #fff5f5;
+}
+
+.sitrep-details-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1px solid #d0d9e4;
+  background: #edf1f6;
+}
+
+.sitrep-details-actions button {
+  min-height: 38px;
+  border: 1px solid #b0bfce;
+  border-radius: 8px;
+  padding: 0 14px;
+  background: #fff;
+  color: #0a1520;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.sitrep-details-actions button.p {
+  border-color: #1f3e5a;
+  background: #1f3e5a;
+  color: #fff;
+}
+
+.sitrep-details-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@media (max-width: 480px) {
+  .sitrep-details-overlay {
+    padding: 10px;
+  }
+
+  .sitrep-details-dialog {
+    max-height: calc(100dvh - 20px);
+  }
+
+  .sitrep-details-actions {
+    flex-direction: column-reverse;
+  }
+}

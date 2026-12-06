@@ -37,7 +37,7 @@ class ReportGenerationService
             'ranking_types' => 'required_if:report_type,sitio-ranking|array|min:1|max:2',
             'ranking_types.*' => 'distinct|in:status,priority',
             'period' => 'required_if:report_type,past-event-impact|in:weekly,monthly,yearly',
-            'sync_id' => 'nullable|uuid', 'database_only' => 'sometimes|boolean',
+            'database_only' => 'sometimes|boolean',
             'event_id' => 'required_if:report_type,sitio-ranking,purok-impact|nullable|string|max:255', 'sit_rep_id' => 'nullable|integer|min:1',
             'sitio_id' => 'nullable|string|max:120', 'purok_id' => 'nullable|string|max:120', 'include_households' => 'sometimes|boolean',
             'included_sections' => 'sometimes|required|array|min:1|max:6', 'included_sections.*' => ['distinct', Rule::in(array_keys(SituationReportSections::LABELS))],
@@ -82,10 +82,6 @@ class ReportGenerationService
         }
         $payload = $response->getData(true)['data'];
         $summary = SituationReportSnapshot::forRendering($payload['report']['summary'] ?? $payload['summary']);
-        if (empty($data['sit_rep_id']) && empty($data['database_only'])) {
-            $sync = app(SituationReportSync::class)->requireReady($data['event_id'], $data['sync_id'] ?? null);
-            $summary = app(SituationReportSync::class)->apply($summary, $sync);
-        }
         if (empty($data['sit_rep_id'])) {
             $summary['report']['report_number'] = $data['report_number'] ?? $this->situationReportNumber($data['event_id'], $summary);
             $summary['report']['prepared_by'] = $data['prepared_by'] ?? $summary['report']['prepared_by'] ?? null;

@@ -50,23 +50,13 @@ class SituationReportService
         return response()->json(['data' => ['summary' => $summary]]);
     }
 
-    public function sync(Request $request): JsonResponse
-    {
-        $data=$request->validate(['event_id'=>'required|string|max:255']);
-        $response=$this->eventSummary($data['event_id']);
-        if ($response->getStatusCode()!==200) return $response;
-        $sync=app(SituationReportSync::class)->run($data['event_id']);
-        $summary=app(SituationReportSync::class)->apply($response->getData(true)['data']['summary'],$sync);
-        return response()->json(['data'=>['summary'=>$summary,'sync'=>app(SituationReportSync::class)->status($sync)]])->header('Cache-Control','no-store');
-    }
-
     public function store(Request $request): JsonResponse
     {
         $rules = array_fill_keys(\App\Support\SituationReportSections::INPUTS, 'nullable|string|max:20000');
         $validated = $request->validate([...$rules,
             'supersedes_sit_rep_id' => 'nullable|integer|min:1',
             'sitrep_type' => 'nullable|in:flash,initial,progress,final', 'approved_by' => 'nullable|string|max:150',
-            'sync_id'=>'nullable|uuid', 'event_id' => ['required', 'string', 'max:255'], 'report_number' => ['nullable', 'string', 'max:80'],
+            'event_id' => ['required', 'string', 'max:255'], 'report_number' => ['nullable', 'string', 'max:80'],
             'period_start' => ['nullable', 'date'], 'period_end' => ['nullable', 'date', 'after_or_equal:period_start'],
             'prepared_by' => ['nullable', 'string', 'max:150'], 'reviewed_by' => ['nullable', 'string', 'max:150'],
             'actions_text' => ['nullable', 'string'], 'included_sections' => ['nullable', 'array', 'min:1', 'max:6'],
@@ -74,7 +64,6 @@ class SituationReportService
             'sitio_id' => ['nullable', 'string', 'max:120'], 'purok_id' => ['nullable', 'string', 'max:120'], 'include_households' => ['sometimes', 'boolean'],
             'report_status' => ['nullable', 'string', 'in:draft,generated,reviewed,archived'],
         ], ['event_id.required' => 'Select a disaster event before generating a SitRep.', 'period_end.after_or_equal' => 'Period end must be after the period start.']);
-        $validated['_external_sync']=app(SituationReportSync::class)->requireReady($validated['event_id'],$validated['sync_id'] ?? null);
         return $this->workflow->store($request, $validated);
     }
 

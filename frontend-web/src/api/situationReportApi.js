@@ -39,8 +39,3 @@ export async function recordSituationSubmission(sitRepId, payload) {
   const response = await api.post(`/situation-reports/${sitRepId}/submissions`, payload)
   return response.data.data
 }
-
-export async function syncSituationReports(eventId) {
-  const {data} = await api.post('/situation-reports/sync',{event_id:eventId},{timeout:240000})
-  return data.data
-}

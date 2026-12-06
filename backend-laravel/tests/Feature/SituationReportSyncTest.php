@@ -94,19 +94,22 @@ class SituationReportSyncTest extends TestCase
         catch (\RuntimeException) { Http::assertNothingSent(); }
     }
 
-    public function test_new_export_is_blocked_when_sync_fails_before_a_file_is_created(): void
+    public function test_new_export_uses_database_summary_without_external_sync(): void
     {
         $this->mock(\App\Services\Web\SituationReportService::class,fn ($m)=>$m->shouldReceive('eventSummary')->with('EV1')->andReturn(response()->json(['data'=>['summary'=>[
             'schema_version'=>'4.0','included_sections'=>['I'],'event'=>['event_id'=>'EV1'],
         ]]])));
-        $this->mock(SituationExternalSource::class,fn ($m)=>$m->shouldReceive('fetch')->andThrow(new \RuntimeException('Offline')));
-        $this->mock(\App\Services\Web\ReportFileService::class,fn ($m)=>$m->shouldNotReceive('generateSituationPdf'));
-        try {
-            app(\App\Services\Web\ReportGenerationService::class)->generate(\Illuminate\Http\Request::create('/','POST',[
-                'report_type'=>'situation','event_id'=>'EV1','format'=>'pdf','included_sections'=>['I'],
-            ]));
-            $this->fail('A failed sync must prevent file creation.');
-        } catch (\Illuminate\Http\Exceptions\HttpResponseException $e) { $this->assertSame(409,$e->getResponse()->getStatusCode()); }
+        $this->mock(\App\Queries\SituationReportQuery::class,fn ($m)=>$m->shouldReceive('nextReportNumber')->andReturn('SITREP-TEST'));
+        $this->mock(SituationExternalSource::class,fn ($m)=>$m->shouldNotReceive('fetch'));
+        $this->mock(SituationReportSync::class,function ($m): void {
+            $m->shouldNotReceive('requireReady');
+            $m->shouldNotReceive('apply');
+        });
+        $this->mock(\App\Services\Web\ReportFileService::class,fn ($m)=>$m->shouldReceive('generateSituationPdf')->once()->andReturn(['status'=>'success']));
+        $response=app(\App\Services\Web\ReportGenerationService::class)->generate(\Illuminate\Http\Request::create('/','POST',[
+            'report_type'=>'situation','event_id'=>'EV1','format'=>'pdf','included_sections'=>['I'],
+        ]));
+        $this->assertSame(200,$response->getStatusCode());
     }
 
     public function test_saved_snapshot_export_never_fetches_or_rewrites_external_data(): void
@@ -122,9 +125,9 @@ class SituationReportSyncTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_sync_endpoint_requires_authentication(): void
+    public function test_situation_report_sync_endpoint_is_removed(): void
     {
-        $this->postJson('/api/v1/situation-reports/sync',['event_id'=>'EV1'])->assertUnauthorized();
+        $this->postJson('/api/v1/situation-reports/sync',['event_id'=>'EV1'])->assertMethodNotAllowed();
         Http::assertNothingSent();
     }
 }

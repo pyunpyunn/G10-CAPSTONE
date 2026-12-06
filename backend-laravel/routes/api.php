@@ -174,7 +174,6 @@ Route::prefix('v1')->group(function () {
             Route::post('/resource-requests/{requestId}/complete', [ResourceRequestController::class, 'complete']);
             Route::get('/situation-reports', [SituationReportController::class, 'index']);
             Route::post('/situation-reports', [SituationReportController::class, 'store']);
-            Route::post('/situation-reports/sync', [SituationReportController::class, 'sync']);
             Route::post('/situation-reports/{sitRepId}/submissions', [SituationReportController::class, 'submission']);
             Route::get('/situation-reports/{sitRepId}', [SituationReportController::class, 'show']);
             Route::get('/situation-reports/{sitRepId}/pdf', [SituationReportController::class, 'pdf']);
