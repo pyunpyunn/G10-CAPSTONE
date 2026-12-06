@@ -25,6 +25,10 @@ class ExternalReportController extends Controller
             'all_sitios_value' => 'all',
             'api_version' => '4.0',
             'formats' => ['pdf', 'csv', 'xlsx'],
+            'response_outputs' => [
+                'report_data' => 'application/json; requested sections only',
+                'pdf' => 'Signed PDF download URL for the same report snapshot',
+            ],
             'archive_categories' => ['disaster-events', 'field-reports', 'household-status-logs', 'dispatch-logs', 'radio-communication-logs', 'resource-requests', 'situation-reports'],
             'expires_in_minutes' => (int) config('reports.expires_minutes', 30),
         ])->header('Cache-Control', 'no-store');

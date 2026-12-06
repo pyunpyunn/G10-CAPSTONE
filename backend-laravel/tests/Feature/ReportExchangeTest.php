@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Api\ReportExchangeController;
+use App\Http\Middleware\GuardApiHeaders;
 use App\Services\Web\ReportFileService;
 use App\Services\Web\SituationReportService;
 use Illuminate\Http\Request;
@@ -20,6 +21,8 @@ class ReportExchangeTest extends TestCase
         (require database_path('migrations/2026_10_17_000001_create_external_report_requests_table.php'))->up();
         (require database_path('migrations/2026_10_17_000002_add_sitio_to_external_report_requests.php'))->up();
         (require database_path('migrations/2026_10_18_000022_add_external_report_contract_version.php'))->up();
+        config(['external_intake.tailscale_only' => false]);
+        $this->withoutMiddleware(GuardApiHeaders::class);
         $this->mock(\App\Queries\SituationReportQuery::class, function ($mock): void {
             $mock->shouldReceive('nextReportNumber')->andReturn('SITREP-20261108-0001');
             $mock->shouldReceive('findEvent')->with('EV-1')->andReturn((object) ['event_id' => 'EV-1']);
@@ -36,6 +39,8 @@ class ReportExchangeTest extends TestCase
         $this->withHeader('X-API-KEY','exchange-secret')->postJson('/api/v1/external/reports/handshake')
             ->assertOk()->assertJsonPath('api_version','4.0')->assertJsonPath('situation_requires_review', false)
             ->assertJsonPath('automatic_acceptance', true)->assertJsonMissingPath('situation_sections.III')
+            ->assertJsonPath('response_outputs.report_data','application/json; requested sections only')
+            ->assertJsonPath('response_outputs.pdf','Signed PDF download URL for the same report snapshot')
             ->assertJsonPath('situation_sections.VI','Status of Evacuation Centers');
         foreach ([[],['api_version'=>'2.0']] as $version) {
             $this->withHeader('X-API-KEY','exchange-secret')->postJson('/api/v1/external/report-requests',$version+[
@@ -49,7 +54,11 @@ class ReportExchangeTest extends TestCase
     {
         $keys=array_keys(\App\Support\SituationReportSections::LABELS);
         $this->mockSituationSummary();
-        $result=$this->submit(['included_sections'=>$keys]);
+        $result=$this->submit(['included_sections'=>$keys, 'format'=>'pdf']);
+        $this->assertSame('pdf', $result['file']['format']);
+        $this->assertSame('pdf', $result['pdf']['format']);
+        $this->assertSame($keys, $result['report_data']['included_sections']);
+        $this->assertSame($keys, array_keys($result['report_data']['sections']));
         $this->assertSame($keys,json_decode(DB::table('external_report_requests')->where('id',$result['request_id'])->value('sections'),true));
         $this->assertSame('4.0',DB::table('external_report_requests')->where('id',$result['request_id'])->value('api_version'));
         $this->assertSame('accepted',DB::table('external_report_requests')->where('id',$result['request_id'])->value('status'));
@@ -140,6 +149,8 @@ class ReportExchangeTest extends TestCase
         $this->withHeader('X-API-KEY', 'exchange-secret')->getJson('/api/v1/external/reports/options')
             ->assertOk()->assertJsonPath('data.events.0.event_id', 'EV-1')
             ->assertJsonPath('data.sitios.0.sitio_id', 710)->assertJsonPath('data.all_sitios_value', 'all')
+            ->assertJsonPath('data.response_outputs.report_data','application/json; requested sections only')
+            ->assertJsonPath('data.response_outputs.pdf','Signed PDF download URL for the same report snapshot')
             ->assertJsonPath('data.sections.II', 'Status of Affected Areas and Population');
     }
 
@@ -186,9 +197,23 @@ class ReportExchangeTest extends TestCase
     public function test_external_request_is_automatically_accepted_and_signed_status_contains_file(): void
     {
         $this->mockSituationSummary();
+        $this->mock(\App\Services\Web\SituationReportSync::class, function ($mock): void {
+            $mock->shouldNotReceive('requireReady');
+            $mock->shouldNotReceive('apply');
+        });
+        $this->mock(\App\Services\Shared\SituationExternalSource::class, fn ($mock) => $mock->shouldNotReceive('fetch'));
         $result = $this->submit();
+        $this->assertSame('4.0', $result['report_data']['api_version']);
+        $this->assertSame(['II'], $result['report_data']['included_sections']);
+        $this->assertSame(['II'], array_keys($result['report_data']['sections']));
+        $this->assertArrayNotHasKey('household_details', $result['report_data']);
+        $this->assertSame('csv', $result['file']['format']);
+        $this->assertSame('pdf', $result['pdf']['format']);
+        $this->get($result['pdf']['download_url'])->assertOk();
         $this->getJson($result['status_url'])->assertOk()->assertJsonPath('data.status', 'accepted')
-            ->assertJsonPath('data.decided_by', 'Automatic report exchange')->assertJsonPath('data.file.file_name', $result['file']['file_name']);
+            ->assertJsonPath('data.decided_by', 'Automatic report exchange')->assertJsonPath('data.file.file_name', $result['file']['file_name'])
+            ->assertJsonPath('data.pdf.file_name', $result['pdf']['file_name'])
+            ->assertJsonPath('data.report_data.included_sections.0', 'II');
         $this->assertSame(1, DB::table('external_report_requests')->where('status', 'accepted')->count());
         $this->getJson('/api/v1/external/report-requests/'.$result['request_id'])->assertForbidden();
         $this->postJson('/api/v1/reports/external/requests/'.$result['request_id'].'/decision', ['decision' => 'accepted'])->assertUnauthorized();
@@ -241,13 +266,22 @@ class ReportExchangeTest extends TestCase
         $this->assertStringNotContainsString('Injured', $bytes);
         $stored = DB::table('external_report_requests')->where('id', $row['id'])->first();
         $this->assertSame(['II'], json_decode($stored->approved_summary, true)['included_sections']);
-        $this->getJson($result['status_url'])->assertOk()->assertJsonPath('data.status', 'accepted')->assertJsonPath('data.decided_by', 'Duty officer');
+        $status = $this->getJson($result['status_url'])->assertOk()->assertJsonPath('data.status', 'accepted')
+            ->assertJsonPath('data.decided_by', 'Duty officer')
+            ->assertJsonPath('data.report_data.included_sections.0', 'II');
+        $this->assertSame(['II'], array_keys($status->json('data.report_data.sections')));
+        $this->assertStringNotContainsString('Private unrelated operations note', $status->getContent());
+        $this->assertStringNotContainsString('Injured', $status->getContent());
+        $this->assertStringNotContainsString(\App\Presenters\SituationReportDocument::BLANK_CELL, $status->getContent());
         $this->get($row['file']['download_url'])->assertOk();
+        $this->get($row['pdf']['download_url'])->assertOk();
         $this->travel(31)->minutes();
-        $this->getJson($result['status_url'])->assertOk()->assertJsonPath('data.file.expired', true)->assertJsonPath('data.file.download_url', null);
+        $this->getJson($result['status_url'])->assertOk()->assertJsonPath('data.file.expired', true)
+            ->assertJsonPath('data.file.download_url', null)->assertJsonPath('data.pdf.expired', true);
         // Renewal uses the stored approved snapshot, without querying current event data again.
         $renewed = app(ReportExchangeController::class)->refreshFile($row['id'], app(ReportFileService::class))->getData(true)['data'];
         $this->assertNotSame($row['file']['file_name'], $renewed['file']['file_name']);
+        $this->assertSame('pdf', $renewed['pdf']['format']);
         $this->assertStringNotContainsString('Injured', Storage::disk('local')->get('reports/'.$renewed['file']['file_name']));
     }
 

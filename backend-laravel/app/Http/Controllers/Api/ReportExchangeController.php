@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Presenters\SituationReportDocument;
 use App\Services\Web\ReportFileService;
 use App\Services\Web\SituationReportService;
 use App\Support\SituationReportSections;
@@ -25,6 +26,10 @@ class ReportExchangeController extends Controller
             'api_version' => '4.0',
             'sections' => SituationReportSections::LABELS,
             'formats' => ['pdf', 'csv', 'xlsx'],
+            'response_outputs' => [
+                'report_data' => 'application/json; requested sections only',
+                'pdf' => 'Signed PDF download URL for the same report snapshot',
+            ],
             'source_systems' => ['evatrack', 'safetrack', 'trackingaid'],
         ]])->header('Cache-Control', 'no-store');
     }
@@ -88,8 +93,8 @@ class ReportExchangeController extends Controller
         $automaticRequest = Request::create('/', 'POST', ['decision' => 'accepted', 'sitrep_type' => 'progress']);
         $automaticRequest->setUserResolver(fn () => new \App\Models\User(['name' => 'Automatic report exchange']));
         try {
-            $result = $this->decide($automaticRequest, $id, app(SituationReportService::class), app(ReportFileService::class))
-                ->getData(true)['data'];
+            $this->decide($automaticRequest, $id, app(SituationReportService::class), app(ReportFileService::class));
+            $result = $this->present(DB::table('external_report_requests')->where('id', $id)->first(), true);
         } catch (\Throwable $failure) {
             \Illuminate\Support\Facades\Log::warning('External report request could not be prepared automatically.', [
                 'request_id' => $id,
@@ -118,6 +123,8 @@ class ReportExchangeController extends Controller
             'prepared_by' => self::REPORT_PREPARER,
             'message' => 'Request automatically accepted and report prepared.',
             'file' => $result['file'],
+            'pdf' => $result['pdf'],
+            'report_data' => $result['report_data'],
             'status_url' => URL::signedRoute('external.report-requests.status', ['id' => $id]),
         ], 201)->header('Cache-Control', 'no-store');
     }
@@ -126,7 +133,7 @@ class ReportExchangeController extends Controller
     {
         $row = DB::table('external_report_requests')->where('id', $id)->first();
         abort_unless($row, 404);
-        return response()->json(['data' => $this->present($row)])->header('Cache-Control', 'no-store');
+        return response()->json(['data' => $this->present($row, true)])->header('Cache-Control', 'no-store');
     }
 
     public function decide(Request $request, string $id, SituationReportService $situations, ReportFileService $files)
@@ -138,15 +145,13 @@ class ReportExchangeController extends Controller
             'note' => 'required_if:decision,rejected|nullable|string|max:2000',
             'event_id' => 'nullable|string|max:255',
         ]);
-        $sync=null;
         if ($data['decision']==='accepted') {
             $pending=DB::table('external_report_requests')->where('id',$id)->first();
             abort_unless($pending,404);
             abort_unless($pending->status==='pending',409,'This request has already been reviewed.');
             abort_unless(($pending->api_version ?? '2.0')==='4.0',422,'Resubmit using api_version: 4.0 and the six-section options.');
-            $sync=app(\App\Services\Web\SituationReportSync::class)->requireReady($pending->event_id ?: ($data['event_id'] ?? ''));
         }
-        $result = DB::transaction(function () use ($request, $id, $data, $situations, $files, $sync) {
+        $result = DB::transaction(function () use ($request, $id, $data, $situations, $files) {
             $row = DB::table('external_report_requests')->where('id', $id)->lockForUpdate()->first();
             abort_unless($row, 404);
             abort_unless($row->status === 'pending', 409, 'This request has already been reviewed. Refresh the inbox.');
@@ -164,7 +169,6 @@ class ReportExchangeController extends Controller
                     : ($includePopulationRoster ? $situations->eventSummary($eventId, $sitioId, true) : $situations->eventSummary($eventId, $sitioId));
                 abort_unless($response->getStatusCode() === 200, 422, 'The requested disaster event is unavailable.');
                 $summary = $response->getData(true)['data']['summary'];
-                $summary=app(\App\Services\Web\SituationReportSync::class)->apply($summary,$sync);
                 $summary['schema_version'] = '4.0';
                 $summary['operator_inputs'] = array_intersect_key($data, array_flip(SituationReportSections::INPUTS));
                 $summary['actions_text'] = $data['actions_text'] ?? '';
@@ -176,7 +180,7 @@ class ReportExchangeController extends Controller
                 $summary['report']['reviewed_by'] = $operator;
                 $update['event_id'] = $eventId;
                 $update['approved_summary'] = json_encode($summary);
-                $update['file'] = json_encode($this->generateFile($summary, $row->format, $files));
+                $update['file'] = json_encode($this->generateFiles($summary, $row->format, $files));
             }
             DB::table('external_report_requests')->where('id', $id)->update($update);
             return $this->present(DB::table('external_report_requests')->where('id', $id)->first());
@@ -190,10 +194,10 @@ class ReportExchangeController extends Controller
             $row = DB::table('external_report_requests')->where('id', $id)->lockForUpdate()->first();
             abort_unless($row, 404);
             abort_unless($row->status === 'accepted', 409, 'Accept this request before preparing a file.');
-            $file = json_decode($row->file ?? 'null', true);
-            if (!$file || \Carbon\Carbon::parse($file['expires_at'])->isPast()) {
+            $filesToServe = $this->storedFiles(json_decode($row->file ?? 'null', true));
+            if (!$filesToServe || $this->fileExpired($filesToServe['requested']) || $this->fileExpired($filesToServe['pdf'])) {
                 DB::table('external_report_requests')->where('id', $id)->update([
-                    'file' => json_encode($this->generateFile(json_decode($row->approved_summary, true), $row->format, $files)), 'updated_at' => now(),
+                    'file' => json_encode($this->generateFiles(json_decode($row->approved_summary, true), $row->format, $files)), 'updated_at' => now(),
                 ]);
             }
             return DB::table('external_report_requests')->where('id', $id)->first();
@@ -207,16 +211,90 @@ class ReportExchangeController extends Controller
         return $files->generateSituationSpreadsheet($summary, $format);
     }
 
-    private function present(object $row): array
+    private function generateFiles(array $summary, string $format, ReportFileService $files): array
     {
-        $file = json_decode($row->file ?? 'null', true);
-        if ($file && \Carbon\Carbon::parse($file['expires_at'])->isPast()) {
+        $requested = $this->generateFile($summary, $format, $files);
+        $pdf = $format === 'pdf' ? $requested : $this->generateFile($summary, 'pdf', $files);
+
+        return ['requested' => $requested, 'pdf' => $pdf];
+    }
+
+    private function storedFiles(?array $files): ?array
+    {
+        if (!$files) return null;
+        if (isset($files['requested'], $files['pdf'])) return $files;
+        if (isset($files['format'])) {
+            return ['requested' => $files, 'pdf' => ($files['format'] === 'pdf' ? $files : null)];
+        }
+
+        return null;
+    }
+
+    private function fileExpired(?array $file): bool
+    {
+        return $file !== null && \Carbon\Carbon::parse($file['expires_at'])->isPast();
+    }
+
+    private function presentFile(?array $file): ?array
+    {
+        if ($file && $this->fileExpired($file)) {
             $file['download_url'] = null;
             $file['expired'] = true;
         }
-        return ['api_version'=>$row->api_version ?? '2.0', 'id' => $row->id, 'prepared_by' => self::REPORT_PREPARER, 'source_system' => $row->source_system, 'reference' => $row->reference,
+
+        return $file;
+    }
+
+    private function reportData(array $summary): array
+    {
+        $document = app(SituationReportDocument::class)->data($summary);
+        $sections = $document['sections'];
+        array_walk_recursive($sections, static function (&$value): void {
+            if ($value === SituationReportDocument::BLANK_CELL) $value = null;
+        });
+
+        return [
+            'api_version' => SituationReportSections::VERSION,
+            'report_number' => $document['report_number'],
+            'report_type' => $document['report_type'],
+            'title' => $document['title'],
+            'event' => [
+                'event_id' => $document['event_id'],
+                'name' => $document['disaster_name'],
+                'type' => $document['disaster_type'],
+                'status' => $document['status'],
+                'alert_level' => $document['alert_level'],
+                'coverage' => $document['coverage'],
+            ],
+            'period' => ['start' => $document['period_start'], 'end' => $document['period_end']],
+            'prepared_by' => $document['prepared_by'],
+            'reviewed_by' => $document['reviewed_by'],
+            'generated_at' => $document['generated_at'],
+            'included_sections' => $document['included_sections'],
+            'sections' => $sections,
+            'notice' => $document['notice'],
+        ];
+    }
+
+    private function present(object $row, bool $includeReportData = false): array
+    {
+        $storedFiles = $this->storedFiles(json_decode($row->file ?? 'null', true));
+        $file = $this->presentFile($storedFiles['requested'] ?? null);
+        $pdf = $this->presentFile($storedFiles['pdf'] ?? null);
+        $report = $includeReportData && $row->status === 'accepted'
+            ? json_decode($row->approved_summary ?? 'null', true)
+            : null;
+
+        $presented = [
+            'api_version'=>$row->api_version ?? '2.0', 'id' => $row->id, 'prepared_by' => self::REPORT_PREPARER, 'source_system' => $row->source_system, 'reference' => $row->reference,
             'event_id' => $row->event_id, 'sitio_id' => $row->sitio_id ?? 'all', 'sections' => json_decode($row->sections, true), 'format' => $row->format,
             'purpose' => $row->purpose, 'status' => $row->status, 'decision_note' => $row->decision_note,
-            'decided_by' => $row->decided_by, 'decided_at' => $row->decided_at, 'created_at' => $row->created_at, 'file' => $file];
+            'decided_by' => $row->decided_by, 'decided_at' => $row->decided_at, 'created_at' => $row->created_at, 'file' => $file, 'pdf' => $pdf,
+        ];
+        if ($report) {
+            $presented['report_data'] = $this->reportData($report);
+        }
+
+        return $presented;
     }
 }

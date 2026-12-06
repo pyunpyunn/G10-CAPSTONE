@@ -1,6 +1,24 @@
 # Standalone Android APK
 
-## Latest local APK — version 2.0.0, build 76
+## Latest local APK — version 2.0.0, build 78
+
+Installable file: [`releases/RESQPERATION-build78.apk`](./releases/RESQPERATION-build78.apk).
+
+- 24,492,165 bytes; built from current `main` commit `96b966a`.
+- Version code 78; package `com.kathlnbarro.resqperationmobile`; existing release signing certificate verified.
+- SHA-256: `A09B4E0A7B36F5605A1060ACC625BBB7AABBC6DD07377CABD2614A87E752ACFE`.
+- Verification: TypeScript check, signed Android release build, APK identity/version, signing certificate, non-debuggable, and release manifest checks passed. Physical-device installation and runtime behavior were not tested.
+
+## Previous local APK — version 2.0.0, build 77
+
+Installable file: [`releases/RESQPERATION-build77.apk`](./releases/RESQPERATION-build77.apk).
+
+- 24,493,689 bytes; built from current `main` commit `4d97ea4`.
+- Version code 77; package `com.kathlnbarro.resqperationmobile`; existing release signing certificate verified.
+- SHA-256: `64216C07F6F9240902C71CDFF5045CDF0ED9DA8FBE8D291287C81038B257FD75`.
+- Verification: TypeScript check, signed Android release build, APK identity/version, signing certificate, non-debuggable, and release manifest checks passed. Physical-device installation and runtime behavior were not tested.
+
+## Previous local APK — version 2.0.0, build 76
 
 Installable file: [`releases/RESQPERATION-build76.apk`](./releases/RESQPERATION-build76.apk).
 
@@ -9,7 +27,7 @@ Installable file: [`releases/RESQPERATION-build76.apk`](./releases/RESQPERATION-
 - SHA-256: `4C7245062E065AAFF6779E1965AEA0E1B110220DDDBECDDA617242543F8FDEA5`.
 - Verification: TypeScript check, signed Android release build, APK identity/version, and signing certificate checks passed. Physical-device installation and runtime behavior were not tested.
 
-## Latest local APK — version 2.0.0, build 69
+## Previous local APK — version 2.0.0, build 69
 
 Installable file: [`releases/RESQPERATION-build69.apk`](./releases/RESQPERATION-build69.apk).
 
@@ -18,7 +36,7 @@ Installable file: [`releases/RESQPERATION-build69.apk`](./releases/RESQPERATION-
 - Rescuer screens refresh after disaster broadcasts and app resume, with adaptive polling while the app is active. Only the selected tab's screen is mounted.
 - Verification: TypeScript, rescuer-screen lint, 25 focused mobile regressions, signed Android release build, APK identity/version, and existing release certificate passed.
 
-## Latest local APK — version 2.0.0, build 68
+## Previous local APK — version 2.0.0, build 68
 
 Installable file: [`releases/RESQPERATION-build68.apk`](./releases/RESQPERATION-build68.apk).
 
@@ -37,7 +55,7 @@ Installable file: [`releases/RESQPERATION-build60.apk`](./releases/RESQPERATION-
 - The `RESQPERATION Ngrok Tunnel` Windows scheduled task starts and supervises Ngrok at sign-in, including on battery. No terminal needs to remain open; the laptop must be awake, online, and signed in to the configured Windows account.
 - Verification on the backend computer: Laravel readiness returned HTTP 200 through the public Ngrok URL. The public mobile login endpoint returned its expected HTTP 422 for a deliberately invalid diagnostic login. No Android device was attached for a physical login test.
 
-## Latest local APK — version 2.0.0, build 57
+## Previous local APK — version 2.0.0, build 57
 
 Installable file: [`releases/RESQPERATION-build57.apk`](./releases/RESQPERATION-build57.apk).
 
@@ -49,7 +67,7 @@ Installable file: [`releases/RESQPERATION-build57.apk`](./releases/RESQPERATION-
 - Verification passed: TypeScript, all 144 mobile regression tests, implementation lint, production HTTPS route validation, signed Android release build, package/version checks, and existing release certificate verification. Public Ngrok readiness returned HTTP 200.
 - A connected Android device was not available for a physical install/test.
 
-## Latest local APK — version 2.0.0, build 56
+## Previous local APK — version 2.0.0, build 56
 
 Installable file: [`releases/RESQPERATION-build56.apk`](./releases/RESQPERATION-build56.apk).
 
@@ -60,7 +78,7 @@ Installable file: [`releases/RESQPERATION-build56.apk`](./releases/RESQPERATION-
 - Verification passed: TypeScript, all 143 mobile regression tests, changed implementation lint, signed Android release build, package/version checks, and existing release certificate verification. Public Ngrok readiness returned HTTP 200.
 - A connected Android device was not available for a physical install/test. The phone still needs internet, and the laptop, Laravel API, and Ngrok tunnel must be running; offline data is available only after the account has synced on that device.
 
-## Latest local APK — version 2.0.0, build 55
+## Previous local APK — version 2.0.0, build 55
 
 Installable file: [`releases/RESQPERATION-build55.apk`](./releases/RESQPERATION-build55.apk).
 
@@ -71,7 +89,7 @@ Installable file: [`releases/RESQPERATION-build55.apk`](./releases/RESQPERATION-
 - Verification passed: TypeScript, all 142 mobile tests, changed-file lint, signed Android release build, package/version checks, and existing release certificate verification. Public Ngrok readiness returned HTTP 200.
 - A device still needs internet access to sync fresh data. Offline data is available only after that account has synced successfully on the device.
 
-## Latest local APK — version 2.0.0, build 54
+## Previous local APK — version 2.0.0, build 54
 
 Installable file: [`releases/RESQPERATION-build54.apk`](./releases/RESQPERATION-build54.apk).
 
@@ -84,7 +102,7 @@ Installable file: [`releases/RESQPERATION-build54.apk`](./releases/RESQPERATION-
 - Verification passed: TypeScript, 27 mobile overview/Redux/transport tests, five backend index/schema/household tests (25 assertions), PHP formatting, signed Android release compilation, package/version checks, and existing release certificate verification.
 - Physical-device login, offline startup, and route switching still require confirmation on the affected phones.
 
-## Latest local APK — version 2.0.0, build 53
+## Previous local APK — version 2.0.0, build 53
 
 Installable file: [`releases/RESQPERATION-build53.apk`](./releases/RESQPERATION-build53.apk).
 
@@ -95,7 +113,7 @@ Installable file: [`releases/RESQPERATION-build53.apk`](./releases/RESQPERATION-
 - Verification passed: mobile TypeScript check, all 10 focused API transport tests, four backend schema/household route tests (20 assertions), PHP syntax/format checks, signed release compilation, package/version checks, and existing release certificate verification. The configured ngrok readiness endpoint returned `{"status":"ready"}`.
 - Local household overview service diagnostics returned HTTP 200 in about 15.5 seconds cold and 9 seconds warm. Physical-device login and route switching still require confirmation on the affected phones.
 
-## Latest local APK - version 2.0.0, build 52
+## Previous local APK - version 2.0.0, build 52
 
 Installable file: [`releases/RESQPERATION-build52.apk`](./releases/RESQPERATION-build52.apk).
 
@@ -120,7 +138,7 @@ Installable file: [`releases/RESQPERATION-build50.apk`](./releases/RESQPERATION-
 - Verification passed: 42 backend auth/alert tests (216 assertions), two recovery-screen interaction tests, TypeScript, signed release compilation, package/version checks, and non-debuggable/HTTPS manifest checks.
 - Physical-device installation and live SMS testing were skipped at the user's request.
 
-## Latest local APK — version 2.0.0, build 49
+## Previous local APK — version 2.0.0, build 49
 
 Installable file: [`releases/RESQPERATION-build49.apk`](./releases/RESQPERATION-build49.apk).
 
