@@ -465,7 +465,7 @@ function getPageTitle(pathname, state) {
     return {
       view: 'View Request',
       edit: 'Edit Request',
-      validate: 'Approve Request',
+      validate: 'Acknowledge Request',
       return: 'Return Request',
     }[mode] || 'Request Details'
   }

@@ -4311,6 +4311,301 @@
   visibility: visible;
 }
 
+/* Reference-Drawer Format (matching Rescue Management Field Reports drawer) */
+.ro-reference.ro-overlay .so {
+  width: min(460px, 100vw);
+  max-width: 100vw;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.ro-reference .so .mh2 h3 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ro-reference .so .rr-ref-drawer-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+}
+
+.ro-reference .so .rr-ref-head-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--ln, #e2e8f0);
+  background: #ffffff;
+}
+
+.ro-reference .so .rr-ref-head-main {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.ro-reference .so .rr-ref-head-main strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tx, #0f1c2d);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ro-reference .so .rr-ref-head-main > span,
+.ro-reference .so .rr-ref-head-main small {
+  color: var(--mu, #64748b);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.ro-reference .so .rr-ref-head-meta {
+  display: grid;
+  gap: 3px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ro-reference .so .rr-ref-head-meta > span {
+  color: var(--mu, #64748b);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ro-reference .so .rr-ref-head-meta time {
+  color: #334155;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ro-reference .so .rr-ref-status-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--ln, #e2e8f0);
+  background: #f8fafc;
+}
+
+.ro-reference .so .rr-ref-status-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ro-reference .so .rr-ref-kicker {
+  color: var(--mu, #64748b);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ro-reference .so .rr-ref-status-item strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--tx, #0f1c2d);
+}
+
+.ro-reference .so .rr-ref-section {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--ln, #e2e8f0);
+}
+
+.ro-reference .so .rr-ref-section:last-child {
+  border-bottom: 0;
+}
+
+.ro-reference .so .rr-ref-section-label {
+  color: var(--mu, #64748b);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.ro-reference .so .rr-ref-dl {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+}
+
+.ro-reference .so .rr-ref-dl-row {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.ro-reference .so .rr-ref-dl-row:first-child {
+  padding-top: 0;
+}
+
+.ro-reference .so .rr-ref-dl-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.ro-reference .so .rr-ref-dl-row dt {
+  color: var(--mu, #64748b);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding-top: 0;
+}
+
+.ro-reference .so .rr-ref-dl-row dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tx, #0f1c2d);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.ro-reference .so .rr-ref-dl-row dd.is-mono {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+}
+
+.ro-reference .so .rr-ref-dl-row dd.is-highlight {
+  color: #1d4ed8;
+}
+
+.ro-reference .so .rr-ref-note {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #1e293b;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.ro-reference .so .rr-ref-note.is-return-note {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.ro-reference .so .rr-ref-footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--ln, #e2e8f0);
+  background: #ffffff;
+}
+
+.ro-reference .so .rr-ref-action-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ro-reference .so .rr-ref-action-btn:hover:not(:disabled) {
+  background: #edf3f8;
+  border-color: #7aa5cc;
+  color: #1e3a5f;
+}
+
+.ro-reference .so .rr-ref-action-btn.is-primary {
+  border-color: #0f1c2d;
+  background: #0f1c2d;
+  color: #ffffff;
+}
+
+.ro-reference .so .rr-ref-action-btn.is-primary:hover:not(:disabled) {
+  background: #1b3050;
+  border-color: #1b3050;
+  color: #ffffff;
+}
+
+.ro-reference .so .rr-ref-action-btn.is-danger {
+  background: #fff5f5;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
+.ro-reference .so .rr-ref-action-btn.is-danger:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #f87171;
+  color: #b91c1c;
+}
+
+.ro-reference .so .rr-ref-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ro-reference .so .rr-drawer-icon-btn {
+  width: 36px;
+  height: 36px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+}
+
+.ro-reference .so .rr-drawer-icon-btn:hover:not(:disabled) {
+  background: #edf3f8;
+  border-color: #7aa5cc;
+  color: #1e3a5f;
+}
+
+.ro-reference .so .rr-drawer-icon-btn.is-danger {
+  background: #fff5f5;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
+.ro-reference .so .rr-drawer-icon-btn.is-danger:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #f87171;
+  color: #b91c1c;
+}
+
+.ro-reference .so .mh2 .x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #334155;
+}
+
 @media (max-width: 520px) {
   .rr-view-hero {
     flex-direction: column;

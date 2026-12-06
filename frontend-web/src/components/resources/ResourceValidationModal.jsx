@@ -255,173 +255,173 @@ export default function ResourceValidationModal({
   }
 
   return (
-          <div className="rr-dossier-wrap">
-            <section className="rr-editor-form-shell" role="region" aria-labelledby="resourceValidationTitle">
-              <div className="rr-editor-form-head">
+    <div className="rr-dossier-wrap">
+      <section className="rr-editor-form-shell" role="region" aria-labelledby="resourceValidationTitle">
+        <div className="rr-editor-form-head">
+          <div>
+            <div className="rr-editor-form-title" id="resourceValidationTitle">
+              <FileCheck2 size={17} />
+              <span>{modalTitle}</span>
+            </div>
+            <div className="rr-editor-form-sub">{modalSub}</div>
+          </div>
+          <button className="rr-validation-modal-close" type="button" onClick={onClose} aria-label="Close request page" title="Close">
+            <X size={16} />
+          </button>
+        </div>
+
+        <form id="resourceRequestForm" onSubmit={onSubmit}>
+          <div className="rr-editor-sections">
+            {/* Section 1: Resource Details */}
+            <div className="rr-editor-section">
+              <h3 className="rr-dossier-card-head"><Package size={13} aria-hidden="true" />Resource Details</h3>
+              <div className="rr-form-grid rr-form-grid-compact">
                 <div>
-                    <div className="rr-editor-form-title" id="resourceValidationTitle">
-                      <FileCheck2 size={17} />
-                      <span>{modalTitle}</span>
-                    </div>
-                    <div className="rr-editor-form-sub">{modalSub}</div>
-                  </div>
-                  <button className="rr-validation-modal-close" type="button" onClick={onClose} aria-label="Close request page" title="Close">
-                    <X size={16} />
-                  </button>
+                  <label className="rr-mini-label">Source</label>
+                  <select value={form.request_source} disabled={requestFieldsDisabled} onChange={(event) => setField('request_source', event.target.value)}>
+                    {sourceOptions.map((source) => (
+                      <option value={source.key} key={source.key}>{source.label}</option>
+                    ))}
+                  </select>
                 </div>
+                <div>
+                  <label className="rr-mini-label">Request type</label>
+                  <select value={form.request_category} disabled={requestFieldsDisabled} onChange={(event) => setField('request_category', event.target.value)}>
+                    {categoryOptions.map((category) => (
+                      <option value={category.key} key={category.key}>{category.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="rr-mini-label">Priority</label>
+                  <select value={form.urgency_id} disabled={requestFieldsDisabled} onChange={(event) => setField('urgency_id', event.target.value)}>
+                    {urgencyOptions.map((urgency) => (
+                      <option value={urgency.urgency_id} key={urgency.urgency_id}>{urgency.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="rr-mini-label">Registered resource type</label>
+                  <select
+                    value={form.resource_type_id}
+                    disabled={requestFieldsDisabled}
+                    onChange={(event) => {
+                      const selectedType = resourceTypes.find((type) => String(type.type_id) === event.target.value)
+                      setForm((current) => ({
+                        ...current,
+                        resource_type_id: event.target.value,
+                        ...(selectedType ? {
+                          request_category: String(selectedType.category || current.request_category).trim().toLowerCase().replace(/[ -]/g, '_'),
+                          resource_type: selectedType.resource_type || current.resource_type,
+                          item_name: selectedType.item_name || current.item_name,
+                          quantity: selectedType.quantity || current.quantity,
+                          unit: selectedType.unit || current.unit,
+                        } : {}),
+                      }))
+                    }}
+                  >
+                    <option value="">Select a saved resource type (optional)</option>
+                    {resourceTypes.map((type) => (
+                      <option value={type.type_id} key={type.type_id}>
+                        {type.type_label || type.item_name || type.resource_type || `Type ${type.type_id}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="rr-mini-label">Need / category</label>
+                  <input
+                    type="text"
+                    value={form.resource_type}
+                    readOnly={requestFieldsDisabled}
+                    placeholder="Food packs, medical responders, rescue vehicle..."
+                    onChange={(event) => setField('resource_type', event.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="rr-mini-label">Quantity &amp; unit</label>
+                  <div className="rr-quantity-row">
+                    <input
+                      type="number"
+                      min="1"
+                      value={form.quantity}
+                      readOnly={requestFieldsDisabled}
+                      onChange={(event) => setField('quantity', event.target.value)}
+                    />
+                    <input
+                      type="text"
+                      value={form.unit}
+                      readOnly={requestFieldsDisabled}
+                      placeholder="packs, kits, persons"
+                      onChange={(event) => setField('unit', event.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
 
-                <form id="resourceRequestForm" onSubmit={onSubmit}>
-                        <div className="rr-editor-sections">
-                          {/* Section 1: Resource Details */}
-                          <div className="rr-editor-section">
-                            <h3 className="rr-dossier-card-head"><Package size={13} aria-hidden="true" />Resource Details</h3>
-                            <div className="rr-form-grid rr-form-grid-compact">
-                              <div>
-                                <label className="rr-mini-label">Source</label>
-                                <select value={form.request_source} disabled={requestFieldsDisabled} onChange={(event) => setField('request_source', event.target.value)}>
-                                  {sourceOptions.map((source) => (
-                                    <option value={source.key} key={source.key}>{source.label}</option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div>
-                                <label className="rr-mini-label">Request type</label>
-                                <select value={form.request_category} disabled={requestFieldsDisabled} onChange={(event) => setField('request_category', event.target.value)}>
-                                  {categoryOptions.map((category) => (
-                                    <option value={category.key} key={category.key}>{category.label}</option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div>
-                                <label className="rr-mini-label">Priority</label>
-                                <select value={form.urgency_id} disabled={requestFieldsDisabled} onChange={(event) => setField('urgency_id', event.target.value)}>
-                                  {urgencyOptions.map((urgency) => (
-                                    <option value={urgency.urgency_id} key={urgency.urgency_id}>{urgency.label}</option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div>
-                                <label className="rr-mini-label">Registered resource type</label>
-                                <select
-                                  value={form.resource_type_id}
-                                  disabled={requestFieldsDisabled}
-                                  onChange={(event) => {
-                                    const selectedType = resourceTypes.find((type) => String(type.type_id) === event.target.value)
-                                    setForm((current) => ({
-                                      ...current,
-                                      resource_type_id: event.target.value,
-                                      ...(selectedType ? {
-                                        request_category: String(selectedType.category || current.request_category).trim().toLowerCase().replace(/[ -]/g, '_'),
-                                        resource_type: selectedType.resource_type || current.resource_type,
-                                        item_name: selectedType.item_name || current.item_name,
-                                        quantity: selectedType.quantity || current.quantity,
-                                        unit: selectedType.unit || current.unit,
-                                      } : {}),
-                                    }))
-                                  }}
-                                >
-                                  <option value="">Select a saved resource type (optional)</option>
-                                  {resourceTypes.map((type) => (
-                                    <option value={type.type_id} key={type.type_id}>
-                                      {type.type_label || type.item_name || type.resource_type || `Type ${type.type_id}`}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div>
-                                <label className="rr-mini-label">Need / category</label>
-                                <input
-                                  type="text"
-                                  value={form.resource_type}
-                                  readOnly={requestFieldsDisabled}
-                                  placeholder="Food packs, medical responders, rescue vehicle..."
-                                  onChange={(event) => setField('resource_type', event.target.value)}
-                                />
-                              </div>
-                              <div>
-                                <label className="rr-mini-label">Quantity &amp; unit</label>
-                                <div className="rr-quantity-row">
-                                  <input
-                                    type="number"
-                                    min="1"
-                                    value={form.quantity}
-                                    readOnly={requestFieldsDisabled}
-                                    onChange={(event) => setField('quantity', event.target.value)}
-                                  />
-                                  <input
-                                    type="text"
-                                    value={form.unit}
-                                    readOnly={requestFieldsDisabled}
-                                    placeholder="packs, kits, persons"
-                                    onChange={(event) => setField('unit', event.target.value)}
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                              </div>
+            {/* Section 2: Requester & Destination */}
+            <div className="rr-editor-section">
+              <h3 className="rr-dossier-card-head"><MapPin size={13} aria-hidden="true" />Requester &amp; Destination</h3>
+              <div className="rr-form-grid">
+                <div>
+                  <label className="rr-mini-label">Requester / contact</label>
+                  <input
+                    type="text"
+                    value={form.requested_by}
+                    readOnly={requestFieldsDisabled}
+                    placeholder="Name, role, mobile, organization"
+                    onChange={(event) => setField('requested_by', event.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="rr-mini-label">Source reference</label>
+                  <input
+                    type="text"
+                    value={form.source_reference}
+                    readOnly={requestFieldsDisabled}
+                    placeholder="Event ID, EvaTrack ref, or field ref"
+                    onChange={(event) => setField('source_reference', event.target.value)}
+                  />
+                </div>
+                <div className="full">
+                  <label className="rr-mini-label">Destination / Evacuation Center</label>
+                  <select
+                    value={form.evacuation_center_id}
+                    disabled={requestFieldsDisabled}
+                    onChange={(event) => {
+                      const nextId = event.target.value
+                      const chosen = (options.evacuation_centers || []).find((c) => String(c.evacuation_center_id) === String(nextId))
+                      setForm((current) => ({
+                        ...current,
+                        evacuation_center_id: nextId,
+                        destination: chosen?.name || '',
+                      }))
+                    }}
+                  >
+                    <option value="" disabled hidden>Select evacuation center</option>
+                    {(options.evacuation_centers || []).map((center) => (
+                      <option value={center.evacuation_center_id} key={center.evacuation_center_id}>
+                        {centerOptionLabel(center)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="full">
+                  <label className="rr-mini-label">Description</label>
+                  <textarea
+                    rows={3}
+                    value={form.description}
+                    readOnly={requestFieldsDisabled}
+                    placeholder="Enter request description or additional notes..."
+                    onChange={(event) => setField('description', event.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
 
-                              {/* Section 2: Requester & Destination */}
-                              <div className="rr-editor-section">
-                                <h3 className="rr-dossier-card-head"><MapPin size={13} aria-hidden="true" />Requester &amp; Destination</h3>
-                                <div className="rr-form-grid">
-                                  <div>
-                                    <label className="rr-mini-label">Requester / contact</label>
-                                    <input
-                                      type="text"
-                                      value={form.requested_by}
-                                      readOnly={requestFieldsDisabled}
-                                      placeholder="Name, role, mobile, organization"
-                                      onChange={(event) => setField('requested_by', event.target.value)}
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="rr-mini-label">Source reference</label>
-                                    <input
-                                      type="text"
-                                      value={form.source_reference}
-                                      readOnly={requestFieldsDisabled}
-                                      placeholder="Event ID, EvaTrack ref, or field ref"
-                                      onChange={(event) => setField('source_reference', event.target.value)}
-                                    />
-                                  </div>
-                                  <div className="full">
-                                    <label className="rr-mini-label">Destination / Evacuation Center</label>
-                                    <select
-                                      value={form.evacuation_center_id}
-                                      disabled={requestFieldsDisabled}
-                                      onChange={(event) => {
-                                        const nextId = event.target.value
-                                        const chosen = (options.evacuation_centers || []).find((c) => String(c.evacuation_center_id) === String(nextId))
-                                        setForm((current) => ({
-                                          ...current,
-                                          evacuation_center_id: nextId,
-                                          destination: chosen?.name || '',
-                                        }))
-                                      }}
-                                    >
-                                      <option value="" disabled hidden>Select evacuation center</option>
-                                      {(options.evacuation_centers || []).map((center) => (
-                                        <option value={center.evacuation_center_id} key={center.evacuation_center_id}>
-                                          {centerOptionLabel(center)}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                  <div className="full">
-                                    <label className="rr-mini-label">Description</label>
-                                    <textarea
-                                      rows={3}
-                                      value={form.description}
-                                      readOnly={requestFieldsDisabled}
-                                      placeholder="Enter request description or additional notes..."
-                                      onChange={(event) => setField('description', event.target.value)}
-                                    />
-                                  </div>
-                                </div>
-                              </div>
-
-                                  {/* Section 3: Validation & Tracking (shown for review/edit/return/forward modes) */}
-                                  {!isCreate && (
+            {/* Section 3: Validation & Tracking (shown for review/edit/return/forward modes) */}
+            {!isCreate && (
               <div className="rr-editor-section">
                 <h3 className="rr-dossier-card-head"><ShieldCheck size={13} aria-hidden="true" />Validation &amp; Tracking</h3>
                 <div className="rr-form-grid">
@@ -476,112 +476,112 @@ export default function ResourceValidationModal({
               </div>
             )}
 
-                                {formError && <div className="form-error rr-modal-error">{formError}</div>}
-                              </div>
+            {formError && <div className="form-error rr-modal-error">{formError}</div>}
+          </div>
 
-                              <div className="rr-validation-modal-actions">
-                                <button className="btn btn-secondary btn-sm" type="button" disabled={isSaving} onClick={onClose}>
-                                  <X size={14} />
-                                  Cancel
-                                </button>
-                                {canReview && (
-                                  <>
-                                    <button className="btn btn-warning btn-sm" type="button" disabled={isSaving} onClick={onOpenReturn}>
-                                      <Undo2 size={14} />
-                                      Return request
-                                    </button>
-                                    <button className="btn btn-primary btn-sm" type="button" disabled={isSaving} onClick={onValidate}>
-                                      <FileCheck2 size={14} />
-                                      Validate and forward
-                                    </button>
-                                  </>
-                                )}
-                                {isCreate && (
-                                  <button className="btn btn-primary btn-sm" type="submit" disabled={isSaving}>
-                                    <FileCheck2 size={14} />
-                                    {isSaving ? 'Saving...' : 'Save request'}
-                                  </button>
-                                )}
-                                {isEdit && (
-                                  <button className="btn btn-primary btn-sm" type="submit" disabled={isSaving}>
-                                    <Save size={14} />
-                                    {isSaving ? 'Saving...' : 'Save'}
-                                  </button>
-                                )}
-                                {isReturn && (
-                                  <button className="btn btn-warning btn-sm" type="button" disabled={isSaving} onClick={onReturn}>
-                                    <Undo2 size={14} />
-                                    {isSaving ? 'Returning...' : 'Return request'}
-                                  </button>
-                                )}
-                                {isForward && (
-                                  <button className="btn btn-primary btn-sm" type="button" disabled={isSaving} onClick={onForward}>
-                                    <Send size={14} />
-                                    {isSaving ? 'Forwarding...' : 'Forward to TrackingAid'}
-                                  </button>
-                                )}
-                              </div>
-                            </form>
-                          </section>
-                        </div>
-                        )
+          <div className="rr-validation-modal-actions">
+            <button className="btn btn-secondary btn-sm" type="button" disabled={isSaving} onClick={onClose}>
+              <X size={14} />
+              Cancel
+            </button>
+            {canReview && (
+              <>
+                <button className="btn btn-warning btn-sm" type="button" disabled={isSaving} onClick={onOpenReturn}>
+                  <Undo2 size={14} />
+                  Return request
+                </button>
+                <button className="btn btn-primary btn-sm" type="button" disabled={isSaving} onClick={onValidate}>
+                  <FileCheck2 size={14} />
+                  Validate and forward
+                </button>
+              </>
+            )}
+            {isCreate && (
+              <button className="btn btn-primary btn-sm" type="submit" disabled={isSaving}>
+                <FileCheck2 size={14} />
+                {isSaving ? 'Saving...' : 'Save request'}
+              </button>
+            )}
+            {isEdit && (
+              <button className="btn btn-primary btn-sm" type="submit" disabled={isSaving}>
+                <Save size={14} />
+                {isSaving ? 'Saving...' : 'Save'}
+              </button>
+            )}
+            {isReturn && (
+              <button className="btn btn-warning btn-sm" type="button" disabled={isSaving} onClick={onReturn}>
+                <Undo2 size={14} />
+                {isSaving ? 'Returning...' : 'Return request'}
+              </button>
+            )}
+            {isForward && (
+              <button className="btn btn-primary btn-sm" type="button" disabled={isSaving} onClick={onForward}>
+                <Send size={14} />
+                {isSaving ? 'Forwarding...' : 'Forward to TrackingAid'}
+              </button>
+            )}
+          </div>
+        </form>
+      </section>
+    </div>
+  )
 }
 
-                        function modalTitleFor(mode) {
+function modalTitleFor(mode) {
   return {
-                          create: 'New request record',
-                        edit: 'Edit request record',
-                        validate: 'Validate request',
-                        return: 'Return request',
-                        forward: 'Forward request',
-                        view: 'Request record',
+    create: 'New request record',
+    edit: 'Edit request record',
+    validate: 'Validate request',
+    return: 'Return request',
+    forward: 'Forward request',
+    view: 'Request record',
   }[mode] || 'Request record'
 }
 
-                        function modalSubFor(mode, requestId) {
+function modalSubFor(mode, requestId) {
   if (mode === 'create') {
     return 'Manual HQ intake before validation'
   }
 
-                        if (mode === 'validate') {
+  if (mode === 'validate') {
     return `${requestId || 'Request'} - save validation decision`
   }
 
-                        if (mode === 'edit') {
+  if (mode === 'edit') {
     return `${requestId || 'Request'} - edit saved request details`
   }
 
-                        if (mode === 'return') {
+  if (mode === 'return') {
     return `${requestId || 'Request'} - return with reason`
   }
 
-                        if (mode === 'forward') {
+  if (mode === 'forward') {
     return `${requestId || 'Request'} - verified handoff to TrackingAid`
   }
 
-                        return `${requestId || 'Request'} - read-only record`
+  return `${requestId || 'Request'} - read-only record`
 }
 
-                        function statusOptionsForMode(mode, currentStatus, statusOptions, validationOptions) {
+function statusOptionsForMode(mode, currentStatus, statusOptions, validationOptions) {
   if (mode === 'return') {
-    return [{key: 'returned', label: 'Returned' }]
+    return [{ key: 'returned', label: 'Returned' }]
   }
 
-                        if (mode === 'validate' || mode === 'create') {
+  if (mode === 'validate' || mode === 'create') {
     return validationOptions
   }
 
   const hasCurrentStatus = statusOptions.some((status) => status.key === currentStatus)
 
-                        if (hasCurrentStatus) {
+  if (hasCurrentStatus) {
     return statusOptions
   }
 
-                        return [
-                        ...statusOptions,
-                        {
-                          key: currentStatus || 'unknown',
-                        label: currentStatus || 'Unknown',
+  return [
+    ...statusOptions,
+    {
+      key: currentStatus || 'unknown',
+      label: currentStatus || 'Unknown',
     },
-                        ]
+  ]
 }

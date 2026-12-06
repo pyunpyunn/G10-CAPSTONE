@@ -204,25 +204,25 @@ export default function RequestWorkflowPage() {
     }
   }
 
-  // Drawer Action Handlers (Validate & Forward to TrackingAid)
+  // Drawer Action Handlers (Acknowledge & Forward to TrackingAid)
   const handleValidateAndForwardFromDrawer = async (req) => {
     setIsProcessing(true)
     try {
       await validateResourceRequest(
         req.request_id,
-        buildValidationPayload({ validation_status: 'verified', validation_notes: 'Verified via Inspection Drawer' })
+        buildValidationPayload({ validation_status: 'verified', validation_notes: 'Acknowledged via Inspection Drawer' })
       )
       await forwardResourceRequest(
         req.request_id,
         buildForwardPayload({ forward_notes: 'Forwarded to TrackingAid via Inspection Drawer' })
       )
       setInspectingRequest(null)
-      setSuccessToast(`Request #${req.request_id} successfully approved and forwarded to TrackingAid!`)
+      setSuccessToast(`Request #${req.request_id} successfully acknowledged and forwarded to TrackingAid!`)
       setTimeout(() => setSuccessToast(null), 5000)
       refresh()
     } catch (err) {
       console.error(err)
-      alert(err.message || 'Failed to approve request.')
+      alert(err.message || 'Failed to acknowledge request.')
     } finally {
       setIsProcessing(false)
     }
@@ -433,9 +433,9 @@ export default function RequestWorkflowPage() {
               ) : (
                     filteredRequests.map((row) => {
                       const monitoringState = row.monitoring_status || {
-                        key: row.status?.key || 'approved',
-                        label: row.status?.label || 'Approved',
-                        tone: statusTone(row.status?.key),
+                        key: row.status?.key || 'acknowledged',
+                        label: row.status?.label || 'Acknowledged',
+                        tone: statusTone(row.status?.key || 'acknowledged'),
                       }
                       const isCompleted = monitoringState.key === 'delivered' || row.validation?.key === 'fulfilled'
                       const isRejectedRow = monitoringState.key === 'rejected'
