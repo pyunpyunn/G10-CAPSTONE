@@ -87,7 +87,7 @@ export function HouseholdDashboardScreen({
       {activeEvent ? (
         <View style={styles.card}>
           <HouseholdSection
-            title="Your status"
+            title="Household Status"
             action={
               <Pressable style={styles.historyButton} onPress={onToggleHistory}>
                 <Ionicons name="time-outline" size={18} color={palette.navActive} />
