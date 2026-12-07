@@ -33,6 +33,7 @@ class HouseholdMobileReadWorkflow
         $devices = $this->query->devices($householdId);
         $members = $this->query->members($householdId, $devices, $activeEvent['event_id'] ?? null);
         $geotag = $this->query->geotag($householdId);
+        $memberId = $user?->member_id !== null ? (string) $user->member_id : null;
 
         return response()->json(['data' => [
             'profile' => [
@@ -49,7 +50,7 @@ class HouseholdMobileReadWorkflow
             'member_status' => $members->firstWhere('member_id', $user->member_id)['current_status'] ?? null,
             'current_status' => $this->query->currentStatus($householdId, $activeEvent['event_id'] ?? null),
             'status_options' => $this->query->statusOptions($householdId, $activeEvent['event_id'] ?? null),
-            'status_history' => $this->query->statusHistoryRows($householdId, $activeEvent['event_id'] ?? null),
+            'status_history' => $this->query->statusHistoryRows($householdId, $activeEvent['event_id'] ?? null, $memberId),
             'members' => $members,
             'devices' => $devices,
             'geotag' => $geotag,
@@ -68,10 +69,12 @@ class HouseholdMobileReadWorkflow
 
     public function statusHistory(Request $request): JsonResponse
     {
-        $householdId = $this->support->householdId($request->user());
+        $user = $request->user();
+        $householdId = $this->support->householdId($user);
         $activeEvent = $this->query->activeEvent();
+        $memberId = $user?->member_id !== null ? (string) $user->member_id : null;
         return response()->json(['data' => [
-            'logs' => $householdId ? $this->query->statusHistoryRows($householdId, $activeEvent['event_id'] ?? null) : [],
+            'logs' => $householdId ? $this->query->statusHistoryRows($householdId, $activeEvent['event_id'] ?? null, $memberId) : [],
         ]]);
     }
 

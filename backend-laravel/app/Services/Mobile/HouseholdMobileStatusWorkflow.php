@@ -26,7 +26,7 @@ class HouseholdMobileStatusWorkflow
         return app(HouseholdSmsStatusWorkflow::class)->storeStatusFromSms($householdCode, $statusKey, $from, $rawText);
     }
 
-    public function storeMemberStatus(Request $request, string $memberId): JsonResponse
+    public function storeMemberStatus(Request $request, string $memberId, bool $isHouseholdStatus = false): JsonResponse
     {
         $user = $request->user();
         $householdId = $this->support->householdId($user);
@@ -94,9 +94,9 @@ class HouseholdMobileStatusWorkflow
         $deviceId = $this->writer->deviceIdForUuid($householdId, $validated['device_uuid'] ?? null);
         $memberName = $this->presenter->personName($member->name ?? null, $member->first_name ?? null, $member->last_name ?? null, 'Household member');
 
-        DB::transaction(function () use ($request, $householdId, $user, $activeEvent, $validated, $status, $now, &$statusLogId, $deviceId, $memberId, $memberName): void {
+        DB::transaction(function () use ($request, $householdId, $user, $activeEvent, $validated, $status, $now, &$statusLogId, $deviceId, $memberId, $memberName, $isHouseholdStatus): void {
             $notes = [
-                'report_type' => 'member_status',
+                'report_type' => $isHouseholdStatus ? 'household_status' : 'member_status',
                 'member_id' => $memberId,
                 'member_name' => $memberName,
                 'mobile_status_key' => $validated['status_key'],
@@ -171,7 +171,7 @@ class HouseholdMobileStatusWorkflow
 
     public function storeStatus(Request $request): JsonResponse
     {
-        $response = $this->storeMemberStatus($request, $this->support->authenticatedMemberId($request->user()));
+        $response = $this->storeMemberStatus($request, $this->support->authenticatedMemberId($request->user()), true);
         if ($response->getStatusCode() !== 201) return $response;
         return response()->json([
             'message' => 'Your status update saved.',

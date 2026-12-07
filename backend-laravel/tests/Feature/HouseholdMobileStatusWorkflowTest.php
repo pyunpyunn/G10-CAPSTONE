@@ -59,6 +59,25 @@ class HouseholdMobileStatusWorkflowTest extends TestCase
         $this->assertSame('Safe', $logs[0]['status_label']);
     }
 
+    public function test_household_status_history_excludes_other_member_updates(): void
+    {
+        $this->configureBroadcastStatuses();
+        (require database_path('migrations/2026_11_12_000001_restore_mobile_member_status_catalog.php'))->up();
+        $request = $this->householdRequest(['status_key' => 'safe']);
+        DB::table('household_members')->insert(['member_id' => 'M2', 'household_id' => 'HH-1', 'name' => 'Another member']);
+
+        $workflow = app(HouseholdMobileStatusWorkflow::class);
+        $this->assertSame(201, $workflow->storeMemberStatus($request, 'M2')->getStatusCode());
+
+        $service = app(\App\Services\HouseholdMobileService::class);
+        $this->assertSame([], $service->statusHistory($request)->getData(true)['data']['logs']);
+
+        $this->assertSame(201, $workflow->storeStatus($request)->getStatusCode());
+        $logs = $service->statusHistory($request)->getData(true)['data']['logs'];
+        $this->assertCount(1, $logs);
+        $this->assertSame('safe', $logs[0]['status_key']);
+    }
+
     public function test_evacuated_status_is_not_flattened_to_safe(): void
     {
         $this->configureBroadcastStatuses();

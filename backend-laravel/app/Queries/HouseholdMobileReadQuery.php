@@ -615,7 +615,7 @@ class HouseholdMobileReadQuery
         ];
     }
 
-    public function statusHistoryRows(string $householdId, ?string $eventId): array
+    public function statusHistoryRows(string $householdId, ?string $eventId, ?string $memberId = null): array
     {
         if (! Schema::hasTable('household_status_logs')) {
             return [];
@@ -627,6 +627,7 @@ class HouseholdMobileReadQuery
 
         $columns = [
             $this->optionalColumnSelect('household_status_logs', 'status_log_id', 'status_log_id', 'hsl'),
+            $this->optionalColumnSelect('household_status_logs', 'source', 'source', 'hsl'),
             $this->optionalColumnSelect('household_status_logs', 'location_label', 'location_label', 'hsl'),
             $this->optionalColumnSelect('household_status_logs', 'battery_level', 'battery_level', 'hsl'),
             $this->optionalColumnSelect('household_status_logs', 'notes', 'notes', 'hsl'),
@@ -650,7 +651,16 @@ class HouseholdMobileReadQuery
             ->orderByDesc($orderColumn)
             ->limit(30)
             ->get($columns)
-            ->reject(fn (object $log): bool => ($this->decodeJson($log->notes ?? null)['report_type'] ?? null) === 'household_member_rollup')
+            ->reject(function (object $log) use ($memberId): bool {
+                $notes = $this->decodeJson($log->notes ?? null);
+                $reportType = $notes['report_type'] ?? null;
+
+                return $reportType === 'household_member_rollup'
+                    || ($reportType === 'member_status'
+                        && (($log->source ?? null) !== 'household_member_mobile'
+                            || $memberId === null
+                            || (string) ($notes['member_id'] ?? '') !== $memberId));
+            })
             ->map(function (object $log): array {
                 $notes = $this->decodeJson($log->notes ?? null);
                 $displayStatusKey = $this->presenter->displayStatusKey($log->status_key, $notes);
