@@ -1618,14 +1618,6 @@ class HouseholdMobileService
             ->where('hsl.household_id', $householdId)
             ->when($eventId && Schema::hasColumn('household_status_logs', 'disaster_id'), fn ($query) => $query->where('hsl.disaster_id', $eventId));
 
-        if (Schema::hasColumn('household_status_logs', 'source')) {
-            $query->where(function ($sourceQuery): void {
-                $sourceQuery
-                    ->whereNull('hsl.source')
-                    ->orWhere('hsl.source', '!=', 'household_member_mobile');
-            });
-        }
-
         $columns = [
             $this->optionalColumnSelect('household_status_logs', 'status_log_id', 'status_log_id', 'hsl'),
             $this->optionalColumnSelect('household_status_logs', 'location_label', 'location_label', 'hsl'),
@@ -1651,6 +1643,7 @@ class HouseholdMobileService
             ->orderByDesc($orderColumn)
             ->limit(30)
             ->get($columns)
+            ->reject(fn (object $log): bool => ($this->decodeJson($log->notes ?? null)['report_type'] ?? null) === 'household_member_rollup')
             ->map(function (object $log): array {
                 $notes = $this->decodeJson($log->notes ?? null);
                 $displayStatusKey = $this->displayStatusKey($log->status_key, $notes);

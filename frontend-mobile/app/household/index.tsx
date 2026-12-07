@@ -105,6 +105,7 @@ export default function HouseholdHomeScreen() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [notificationBusyId, setNotificationBusyId] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
+  const statusSaveInFlight = useRef(false);
   const logoutPending = useRef(false);
   const overviewTrustedPinConfigured = Boolean(overview?.trusted?.pin_configured);
   const hasTrustedPin = overviewTrustedPinConfigured || trustedPinConfigured;
@@ -422,27 +423,30 @@ export default function HouseholdHomeScreen() {
   }
 
   async function handleSaveStatus() {
+    if (statusSaveInFlight.current) return;
+
     if (!overview?.active_event) {
       Alert.alert('No active disaster', 'Status updates can only be saved during an active disaster event.');
       return;
     }
 
-    const locationPayload: any = {};
-
-    if (currentDevice?.latitude && currentDevice?.longitude) {
-      locationPayload.latitude = currentDevice.latitude;
-      locationPayload.longitude = currentDevice.longitude;
-      locationPayload.location_label = currentDevice.last_location_label;
-    } else if (overview?.geotag?.latitude && overview?.geotag?.longitude) {
-      locationPayload.latitude = overview.geotag.latitude;
-      locationPayload.longitude = overview.geotag.longitude;
-      locationPayload.location_label = overview.geotag.location_label;
-      locationPayload.location_accuracy_m = overview.geotag.accuracy_m;
-    }
-
+    statusSaveInFlight.current = true;
     setSavingStatus(true);
 
     try {
+      const locationPayload: any = {};
+
+      if (currentDevice?.latitude && currentDevice?.longitude) {
+        locationPayload.latitude = currentDevice.latitude;
+        locationPayload.longitude = currentDevice.longitude;
+        locationPayload.location_label = currentDevice.last_location_label;
+      } else if (overview?.geotag?.latitude && overview?.geotag?.longitude) {
+        locationPayload.latitude = overview.geotag.latitude;
+        locationPayload.longitude = overview.geotag.longitude;
+        locationPayload.location_label = overview.geotag.location_label;
+        locationPayload.location_accuracy_m = overview.geotag.accuracy_m;
+      }
+
       const saved = await submitQueuedStatus('household', {
         status_key: pendingStatus,
         device_uuid: deviceUuid,
@@ -461,6 +465,7 @@ export default function HouseholdHomeScreen() {
     } catch (error: any) {
       Alert.alert('Unable to save status', errorMessage(error));
     } finally {
+      statusSaveInFlight.current = false;
       setSavingStatus(false);
     }
   }
