@@ -112,7 +112,7 @@ return [
             'url' => env('TRACKINGAID_DB_URL'),
             'host' => env('TRACKINGAID_DB_HOST', '127.0.0.1'),
             'port' => env('TRACKINGAID_DB_PORT', '3306'),
-            'database' => env('TRACKINGAID_DB_DATABASE', 'trackingaid_db'),
+            'database' => env('TRACKINGAID_DB_DATABASE', 'trackingaid'),
             'username' => env('TRACKINGAID_DB_USERNAME', 'root'),
             'password' => env('TRACKINGAID_DB_PASSWORD', ''),
             'unix_socket' => env('TRACKINGAID_DB_SOCKET', ''),
