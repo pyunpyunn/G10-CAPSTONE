@@ -22,8 +22,40 @@ class NotificationQuery
     public function sourceRecords(bool $history = false): array
     {
         return [
-            'advisories' => Schema::hasColumn('notifications', 'advisory_fingerprint') ? \Illuminate\Support\Facades\DB::table('notifications')->whereNotNull('advisory_fingerprint')->whereNotNull('created_at')->select(['notif_id as id', 'advisory_source as source', 'advisory_fingerprint as fingerprint', 'advisory_title as title', 'message as body', 'advisory_source_url as source_url', 'created_at'])->orderByDesc('created_at')->when(! $history, fn ($q) => $q->limit(100))->get() : collect(),
-            'requests' => Schema::hasTable('resource_requests') ? ResourceRequest::query()->whereNotNull('created_at')->where(fn ($q) => $q->whereNull('validation_status')->orWhereIn('validation_status', ['needs_validation', 'pending']))->select(['request_id', 'request_source', 'source_reference', 'category', 'resource_type_id', 'destination', 'evacuation_center_id', 'requested_by', 'handled_by', 'resource_type', 'item_name', 'quantity', 'unit', 'description', 'status_id', 'validation_status', 'validation_notes', 'validated_by_user_id', 'validated_at', 'released_for_tracking_at', 'tracking_reference', 'created_at', 'updated_at'])->orderByDesc('created_at')->get() : collect(),
+            'advisories' => Schema::hasTable('official_advisories') ? \Illuminate\Support\Facades\DB::table('official_advisories')->whereNotNull('fingerprint')->whereNotNull('created_at')->select(['advisory_id as id', 'source', 'fingerprint', 'title', 'body', 'source_url', 'created_at'])->orderByDesc('created_at')->when(! $history, fn ($q) => $q->limit(100))->get() : collect(),
+            'requests' => Schema::hasTable('resource_requests') ? ResourceRequest::query()
+                ->from('resource_requests as rr')
+                ->leftJoin('resource_request_types as rrt', 'rrt.type_id', '=', 'rr.resource_type_id')
+                ->when(ResourceRequest::latestValidationSubquery(), fn ($q, $sub) => $q->leftJoinSub($sub, 'rv_latest', 'rv_latest.request_id', '=', 'rr.request_id'))
+                ->whereNotNull('rr.created_at')
+                ->where(fn ($q) => $q->whereNull('rr.validation_status')->orWhereIn('rr.validation_status', ['needs_validation', 'pending']))
+                ->select([
+                    'rr.request_id',
+                    'rr.request_source',
+                    'rr.source_reference',
+                    'rrt.category as category',
+                    'rr.resource_type_id',
+                    'rr.destination',
+                    'rr.evacuation_center_id',
+                    'rr.requested_by',
+                    'rr.handled_by',
+                    \Illuminate\Support\Facades\DB::raw('COALESCE(rrt.type_label, rr.item_name) as resource_type'),
+                    'rr.item_name',
+                    'rr.quantity',
+                    'rr.unit',
+                    'rr.description',
+                    'rr.status_id',
+                    'rr.validation_status',
+                    \Illuminate\Support\Facades\DB::raw(Schema::hasTable('request_validations') ? 'rv_latest.validation_notes' : 'NULL as validation_notes'),
+                    \Illuminate\Support\Facades\DB::raw(Schema::hasTable('request_validations') ? 'COALESCE(rv_latest.validated_by_user_id, rr.handled_by) as validated_by_user_id' : 'rr.handled_by as validated_by_user_id'),
+                    \Illuminate\Support\Facades\DB::raw(Schema::hasTable('request_validations') ? 'rv_latest.validated_at' : 'NULL as validated_at'),
+                    'rr.released_for_tracking_at',
+                    'rr.tracking_reference',
+                    'rr.created_at',
+                    'rr.updated_at',
+                ])
+                ->orderByDesc('rr.created_at')
+                ->get() : collect(),
             'broadcasts' => Schema::hasTable('disaster_broadcasts') ? DisasterBroadcast::query()->with('severity')->whereNotNull('sent_at')->orderByDesc('sent_at')->when(! $history, fn ($q) => $q->limit(200))->get() : collect(),
             'audit' => Schema::hasTable('audit_logs') ? AuditLog::query()->whereNotNull('created_at')->where('reference_table', 'responder_assignments')->whereIn('module', ['rescue_dispatch', 'rescuer_mobile'])->whereIn('action', ['create_dispatch', 'update_dispatch', 'complete_dispatch', 'mobile_update_assignment'])->orderByDesc('created_at')->when(! $history, fn ($q) => $q->limit(200))->get() : collect(),
         ];

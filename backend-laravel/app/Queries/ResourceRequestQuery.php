@@ -44,8 +44,8 @@ class ResourceRequestQuery
     public function list(Request $request):array
     {
         $search=trim((string)$request->query('search',''));$rawStatus=strtolower(trim((string)$request->query('status','all')));$status=in_array($rawStatus,['acknowledged','approved','rejected','delivered'],true)?$rawStatus:$this->presenter->statusKey($rawStatus);$statusId=trim((string)$request->query('status_id',''));$source=$this->presenter->sourceKey((string)$request->query('source','all'));$category=$this->presenter->categoryKey((string)$request->query('category','all'));$purok=trim((string)$request->query('purok','all'));$eventId=trim((string)$request->query('event_id',''));$core=$request->boolean('core');$period=$this->periodKey((string)$request->query('period','week'));$q=$this->requestQuery();
-        if($search!=='')$q->where(function($x)use($search):void{$x->where('rr.request_id','like',"%$search%")->orWhere('rr.request_source','like',"%$search%")->orWhere('rr.source_reference','like',"%$search%")->orWhere('rr.requested_by','like',"%$search%")->orWhere('rr.resource_type','like',"%$search%")->orWhere('rr.item_name','like',"%$search%")->orWhere('rr.description','like',"%$search%")->orWhere('ec.name','like',"%$search%")->orWhere('ec.osm_address','like',"%$search%");});
-        if($status!=='all'&&$status!=='all_inbound')$this->applyStatusFilter($q,$status);if($statusId!=='')$q->where('rr.status_id',$statusId);if($source!=='all')$q->where('rr.request_source',$source);if($category!=='all')$q->whereRaw("LOWER(REPLACE(REPLACE(rr.category, ' ', '_'), '-', '_')) = ?", [$category]);if($purok!==''&&$purok!=='all')$q->where(fn($x)=>$x->where('ec.name','like',"%$purok%")->orWhere('ec.osm_address','like',"%$purok%")->orWhere('rr.description','like',"%$purok%")->orWhere('rr.evacuation_center_id','like',"%$purok%"));if($eventId!==''&&$eventId!=='all')$q->where(fn($x)=>$x->where('rr.source_reference',$eventId)->orWhere('ec.current_event_id',$eventId));
+        if($search!=='')$q->where(function($x)use($search):void{$x->where('rr.request_id','like',"%$search%")->orWhere('rr.request_source','like',"%$search%")->orWhere('rr.source_reference','like',"%$search%")->orWhere('rr.requested_by','like',"%$search%")->orWhere('rrt.type_label','like',"%$search%")->orWhere('rr.item_name','like',"%$search%")->orWhere('rr.description','like',"%$search%")->orWhere('ec.name','like',"%$search%")->orWhere('ec.osm_address','like',"%$search%");});
+        if($status!=='all'&&$status!=='all_inbound')$this->applyStatusFilter($q,$status);if($statusId!=='')$q->where('rr.status_id',$statusId);if($source!=='all')$q->where('rr.request_source',$source);if($category!=='all')$q->whereRaw("LOWER(REPLACE(REPLACE(COALESCE(rrt.category, ''), ' ', '_'), '-', '_')) = ?", [$category]);if($purok!==''&&$purok!=='all')$q->where(fn($x)=>$x->where('ec.name','like',"%$purok%")->orWhere('ec.osm_address','like',"%$purok%")->orWhere('rr.description','like',"%$purok%")->orWhere('rr.evacuation_center_id','like',"%$purok%"));        if($eventId!==''&&$eventId!=='all')$q->where(fn($x)=>$x->where('rr.source_reference',$eventId)->orWhere('ec_active_event.event_id',$eventId));
         $urgency = strtolower(trim((string) $request->query('urgency', $request->query('priority', 'all'))));
         if (in_array($urgency, ['low', 'medium', 'high', 'critical'], true)) {
             if (Schema::hasColumn('resource_requests', 'urgency_id') && Schema::hasTable('urgency_levels')) {
@@ -110,9 +110,35 @@ class ResourceRequestQuery
     {
         $query = ResourceRequest::query()->from('resource_requests as rr')
             ->leftJoin('resource_request_status as rrs', 'rrs.status_id', '=', 'rr.status_id')
-            ->leftJoin('evacuation_centers as ec', 'ec.evacuation_center_id', '=', 'rr.evacuation_center_id')
-            ->leftJoin('disaster_events as ec_event', 'ec_event.event_id', '=', 'ec.current_event_id')
-            ->select(['rr.*', 'rrs.status_key as request_status_key', 'rrs.status_label as request_status_label', 'ec.name as evacuation_center_name', 'ec.osm_address as evacuation_center_address', 'ec.current_event_id as evacuation_event_id', 'ec_event.name as evacuation_event_name', 'ec_event.ended_at as evacuation_event_ended_at', 'ec_event.deleted_at as evacuation_event_deleted_at']);
+            ->leftJoin('resource_request_types as rrt', 'rrt.type_id', '=', 'rr.resource_type_id')
+            ->leftJoin('evacuation_centers as ec', 'ec.evacuation_center_id', '=', 'rr.evacuation_center_id');
+
+        $columns = [
+            'rr.*',
+            'rrs.status_key as request_status_key',
+            'rrs.status_label as request_status_label',
+            DB::raw("CASE WHEN rrt.type_key = 'other' AND rr.item_name IS NOT NULL AND rr.item_name <> '' THEN rr.item_name ELSE COALESCE(rrt.type_label, rr.item_name) END as resource_type"),
+            'rrt.category as category',
+            'ec.name as evacuation_center_name',
+            'ec.osm_address as evacuation_center_address',
+        ];
+
+        if ($activeEvents = EvacuationCenter::activeEventSubquery()) {
+            $query->leftJoinSub($activeEvents, 'ec_active_event', 'ec_active_event.evacuation_center_id', '=', 'ec.evacuation_center_id')
+                ->leftJoin('disaster_events as ec_event', 'ec_event.event_id', '=', 'ec_active_event.event_id');
+            array_push($columns, 'ec_active_event.event_id as evacuation_event_id', 'ec_event.name as evacuation_event_name', 'ec_event.ended_at as evacuation_event_ended_at', 'ec_event.deleted_at as evacuation_event_deleted_at');
+        } else {
+            array_push($columns, DB::raw('NULL as evacuation_event_id'), DB::raw('NULL as evacuation_event_name'), DB::raw('NULL as evacuation_event_ended_at'), DB::raw('NULL as evacuation_event_deleted_at'));
+        }
+
+        if ($latestVal = ResourceRequest::latestValidationSubquery()) {
+            $query->leftJoinSub($latestVal, 'rv_latest', 'rv_latest.request_id', '=', 'rr.request_id');
+            array_push($columns, DB::raw('COALESCE(rv_latest.validated_by_user_id, rr.handled_by) as validated_by_user_id'), 'rv_latest.validated_at', 'rv_latest.validation_notes');
+        } else {
+            array_push($columns, 'rr.handled_by as validated_by_user_id', DB::raw('NULL as validated_at'), DB::raw('NULL as validation_notes'));
+        }
+
+        $query->select($columns);
 
         if (Schema::hasColumn('resource_requests', 'urgency_id') && Schema::hasTable('urgency_levels')) {
             $query->leftJoin('urgency_levels as ul', 'ul.urgency_id', '=', 'rr.urgency_id')
@@ -218,18 +244,12 @@ class ResourceRequestQuery
         return ResourceRequestType::query()
             ->orderBy('type_label')
             ->orderBy('type_id')
-            ->get(['type_id','type_key','type_label','category','resource_type','item_name','quantity','unit','storage_depot','exp_date'])
+            ->get(['type_id','type_key','type_label','category'])
             ->map(fn (ResourceRequestType $type) => [
                 'type_id' => (int) $type->type_id,
                 'type_key' => $type->type_key,
                 'type_label' => $type->type_label,
                 'category' => $type->category,
-                'resource_type' => $type->resource_type,
-                'item_name' => $type->item_name,
-                'quantity' => $type->quantity,
-                'unit' => $type->unit,
-                'storage_depot' => $type->storage_depot,
-                'exp_date' => $type->exp_date?->toDateString(),
             ])
             ->all();
     }
@@ -246,8 +266,31 @@ class ResourceRequestQuery
         if(!Schema::hasTable('urgency_levels'))return[];
         return DB::table('urgency_levels')->orderBy('urgency_id')->get(['urgency_id','urgency_key','urgency_label'])->map(fn($urgency)=>['urgency_id'=>(int)$urgency->urgency_id,'key'=>$urgency->urgency_key,'label'=>$urgency->urgency_label?:ucfirst((string)$urgency->urgency_key)])->values()->all();
     }
-    private function centers():array{return EvacuationCenter::query()->from('evacuation_centers as ec')->leftJoin('disaster_events as de','de.event_id','=','ec.current_event_id')->when(Schema::hasColumn('evacuation_centers','deleted_at'),fn($q)=>$q->whereNull('ec.deleted_at'))->orderBy('ec.name')->get(['ec.evacuation_center_id','ec.name','ec.osm_address','ec.current_event_id','de.name as current_event_name','de.ended_at as current_event_ended_at','de.deleted_at as current_event_deleted_at'])->map(fn($r)=>['evacuation_center_id'=>$r->evacuation_center_id,'name'=>$r->name?:$r->evacuation_center_id,'address'=>$r->osm_address,'current_event_id'=>$this->presenter->evacuationEventStatus($r->current_event_id,$r->current_event_ended_at,$r->current_event_deleted_at)==='active'?$r->current_event_id:null,'current_event_name'=>$this->presenter->evacuationEventStatus($r->current_event_id,$r->current_event_ended_at,$r->current_event_deleted_at)==='active'?$r->current_event_name:null,'current_event_status'=>$this->presenter->evacuationEventStatus($r->current_event_id,$r->current_event_ended_at,$r->current_event_deleted_at)])->values()->all();}
-    private function puroks():array{return DB::table('addresses')->whereNotNull('purok_sitio')->where('purok_sitio','<>','')->select('purok_sitio')->distinct()->orderBy('purok_sitio')->pluck('purok_sitio')->values()->all();}
+    private function centers(): array
+    {
+        $query = EvacuationCenter::query()
+            ->from('evacuation_centers as ec')
+            ->when(Schema::hasColumn('evacuation_centers', 'deleted_at'), fn ($q) => $q->whereNull('ec.deleted_at'))
+            ->orderBy('ec.name');
+
+        if ($activeEvents = EvacuationCenter::activeEventSubquery()) {
+            $query->leftJoinSub($activeEvents, 'ec_active_event', 'ec_active_event.evacuation_center_id', '=', 'ec.evacuation_center_id')
+                ->leftJoin('disaster_events as de', 'de.event_id', '=', 'ec_active_event.event_id');
+            $rows = $query->get(['ec.evacuation_center_id', 'ec.name', 'ec.osm_address', 'ec_active_event.event_id as current_event_id', 'de.name as current_event_name', 'de.ended_at as current_event_ended_at', 'de.deleted_at as current_event_deleted_at']);
+        } else {
+            $rows = $query->get(['ec.evacuation_center_id', 'ec.name', 'ec.osm_address', DB::raw('NULL as current_event_id'), DB::raw('NULL as current_event_name'), DB::raw('NULL as current_event_ended_at'), DB::raw('NULL as current_event_deleted_at')]);
+        }
+
+        return $rows->map(fn ($r) => [
+            'evacuation_center_id' => $r->evacuation_center_id,
+            'name' => $r->name ?: $r->evacuation_center_id,
+            'address' => $r->osm_address,
+            'current_event_id' => $this->presenter->evacuationEventStatus($r->current_event_id, $r->current_event_ended_at, $r->current_event_deleted_at) === 'active' ? $r->current_event_id : null,
+            'current_event_name' => $this->presenter->evacuationEventStatus($r->current_event_id, $r->current_event_ended_at, $r->current_event_deleted_at) === 'active' ? $r->current_event_name : null,
+            'current_event_status' => $this->presenter->evacuationEventStatus($r->current_event_id, $r->current_event_ended_at, $r->current_event_deleted_at),
+        ])->values()->all();
+    }
+    private function puroks():array{return DB::table('sitios')->whereNotNull('sitio_name')->where('sitio_name','<>','')->select('sitio_name')->distinct()->orderBy('sitio_name')->pluck('sitio_name')->values()->all();}
     public function statusId(string $status): ?int
     {
         $key = match ($this->presenter->statusKey($status)) {

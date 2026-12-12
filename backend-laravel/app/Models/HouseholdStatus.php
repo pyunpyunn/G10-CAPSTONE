@@ -19,7 +19,7 @@ class HouseholdStatus extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['status_key', 'status_label', 'severity_rank', 'requires_rescue', 'color_hex', 'sort_order', 'is_active'];
+    protected $fillable = ['status_key', 'status_label', 'severity_rank', 'requires_rescue', 'sort_order', 'is_active'];
 
     protected function casts(): array
     {

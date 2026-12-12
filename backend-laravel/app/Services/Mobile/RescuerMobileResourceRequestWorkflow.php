@@ -81,23 +81,29 @@ class RescuerMobileResourceRequestWorkflow
             }
         }
 
+        $typeId = ResourceRequest::resolveTypeId(
+            null,
+            $validated['resource_type'] ?? null,
+            $validated['category'] ?? $validated['request_category'] ?? null
+        );
+        $itemName = $validated['item_name'] ?? null;
+        if (($itemName === null || trim((string) $itemName) === '') && ! empty($validated['resource_type'])) {
+            $itemName = $validated['resource_type'];
+        }
+
         ResourceRequest::create($this->support->filterColumns('resource_requests', [
             'request_id' => $requestId,
             'request_source' => 'rescuer_mobile',
             'source_reference' => $activeEvent->event_id ?? null,
-            'category' => $validated['category'] ?? $validated['request_category'],
             'destination' => $destinationLabel,
             'evacuation_center_id' => $evacuationCenterId,
             'requested_by' => $user?->user_id,
             'handled_by' => $user?->user_id,
-            'resource_type' => $validated['resource_type'],
-            'item_name' => $validated['item_name'] ?? null,
+            'resource_type_id' => $typeId,
+            'item_name' => $itemName,
             'quantity' => $validated['quantity'],
             'unit' => $validated['unit'] ?? null,
             'description' => $this->description($validated),
-            'urgency_id' => ! empty($validated['urgency_key'])
-                ? DB::table('urgency_levels')->where('urgency_key', $validated['urgency_key'])->value('urgency_id')
-                : null,
             'status_id' => $this->statusId('needs_validation'),
             'validation_status' => 'needs_validation',
             'created_at' => $now,

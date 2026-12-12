@@ -42,10 +42,8 @@ class ProfileWorkflow
             User::query()->where($user->getKeyName(), $user->getKey())->update([
                 'first_name' => $validated['first_name'],
                 'last_name' => $validated['last_name'],
-                'name' => trim($validated['first_name'].' '.$validated['last_name']),
                 'email' => $validated['email'] ?? null,
                 'contact_number' => $validated['contact_number'] ?? null,
-                'assigned_center_id' => $validated['assigned_center_id'] ?? null,
                 'updated_at' => now(),
             ]);
             $updatedUser = $user->fresh()->load('role');

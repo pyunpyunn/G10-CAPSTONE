@@ -121,14 +121,15 @@ class SmsGatewayService
         $puroks = collect($options['household_puroks'] ?? [])->map(fn ($name) => trim((string) $name))->filter()->unique()->values()->all();
         if ($puroks !== [] && (! Schema::hasColumn('households', 'address_id')
             || ! Schema::hasTable('addresses')
-            || ! Schema::hasColumn('addresses', 'purok_sitio'))) {
+            || ! Schema::hasTable('sitios'))) {
             // Never broaden a scoped broadcast when the target location cannot be verified.
             return [[], false];
         }
         if ($puroks !== []) {
             $query
                 ->join('addresses as a_sms', 'a_sms.address_id', '=', 'h.address_id')
-                ->whereIn('a_sms.purok_sitio', $puroks);
+                ->join('sitios as s_sms', 's_sms.sitio_id', '=', 'a_sms.sitio_id')
+                ->whereIn('s_sms.sitio_name', $puroks);
 
             if (Schema::hasColumn('addresses', 'deleted_at')) {
                 $query->whereNull('a_sms.deleted_at');

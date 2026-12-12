@@ -47,7 +47,9 @@ class EvacuationCheckInService
         $now = now();
         $userId = $request->user()?->user_id;
         $statusId = $this->resolveStatusId('evacuated');
-        $evacuationId = DB::transaction(function () use ($validated, $eventId, $now, $userId, $statusId): string {
+        $rawMethod = strtolower(trim((string) ($validated['method'] ?? 'qr')));
+        $method = str_starts_with($rawMethod, 'qr') ? 'qr' : 'manual';
+        $evacuationId = DB::transaction(function () use ($validated, $eventId, $now, $userId, $statusId, $method): string {
             $evacuationId = app(\App\Services\Shared\OperationalSequence::class)->nextEvacuationId();
             DB::table('evacuation_records')->insert($this->filterColumns('evacuation_records', [
                 'evacuation_id' => $evacuationId,
@@ -56,7 +58,7 @@ class EvacuationCheckInService
                 'center_id' => $validated['center_id'] ?? null,
                 'household_status_id' => $statusId,
                 'evacuated_count' => $validated['evacuated_count'] ?? 1,
-                'method' => $validated['method'] ?? 'qr_scan',
+                'method' => $method,
                 'verified_by' => $userId,
                 'verified_at' => $now,
                 'created_at' => $now,
@@ -132,7 +134,7 @@ class EvacuationCheckInService
             'event_id' => $payload['event_id'] ?? null,
             'center_id' => $validated['center_id'] ?? null,
             'evacuated_count' => $validated['evacuated_count'] ?? 1,
-            'method' => 'qr_scan',
+            'method' => 'qr',
             'notes' => $validated['notes'] ?? 'Verified through household QR scan.',
         ]);
 

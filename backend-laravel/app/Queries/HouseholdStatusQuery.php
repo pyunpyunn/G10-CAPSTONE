@@ -28,7 +28,7 @@ class HouseholdStatusQuery
             ->where('hsl.household_id', $householdId)
             ->when($eventId, fn ($query) => $query->where('hsl.disaster_id', $eventId))
             ->orderByDesc('hsl.submitted_at')->orderByDesc('hsl.created_at')->limit(50)
-            ->get(['hsl.*', 'hs.status_key', 'hs.status_label', 'u.name as submitter_name', 'u.first_name as submitter_first_name', 'u.last_name as submitter_last_name']);
+            ->get(['hsl.*', 'hs.status_key', 'hs.status_label', DB::raw("NULLIF(TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))), '') as submitter_name"), 'u.first_name as submitter_first_name', 'u.last_name as submitter_last_name']);
     }
     public function householdListQuery(?string $eventId)
     {
@@ -54,6 +54,7 @@ class HouseholdStatusQuery
             ->from('households as h')
             ->leftJoin('addresses as a', 'a.address_id', '=', 'h.address_id')
             ->leftJoin('puroks as household_purok', 'household_purok.purok_id', '=', 'a.purok_id')
+            ->leftJoin('sitios as household_sitio', 'household_sitio.sitio_id', '=', DB::raw('COALESCE(household_purok.sitio_id, a.sitio_id)'))
             ->leftJoin('household_disasters as hd', function ($join) use ($eventId): void {
                 $join->on('hd.household_id', '=', 'h.household_id');
 
@@ -74,15 +75,15 @@ class HouseholdStatusQuery
             ->whereNotNull('h.household_id')
             ->select([
                 'h.household_id',
-                'h.household_code',
-                'h.household_number',
+                DB::raw('h.household_id as household_code'),
+                DB::raw('h.household_id as household_number'),
                 'h.household_name',
                 'h.contact_number',
                 'h.emergency_contact',
-                'h.member_count',
-                'a.full_address',
-                'a.purok_sitio',
-                DB::raw("COALESCE(household_purok.purok_name, NULLIF(a.purok_sitio, ''), 'Unassigned') as purok"),
+                DB::raw('COALESCE(members.member_total, 0) as member_count'),
+                DB::raw("NULLIF(TRIM(CONCAT_WS(', ', NULLIF(a.house_number, ''), NULLIF(a.street, ''), NULLIF(household_purok.purok_name, ''), NULLIF(household_sitio.sitio_name, ''))), '') as full_address"),
+                'household_sitio.sitio_name as purok_sitio',
+                DB::raw("COALESCE(household_purok.purok_name, NULLIF(household_sitio.sitio_name, ''), 'Unassigned') as purok"),
                 'a.purok_id',
                 DB::raw('COALESCE(household_purok.sitio_id, a.sitio_id) as sitio_id'),
                 'latest_report.status_id as current_status_id',
@@ -97,10 +98,10 @@ class HouseholdStatusQuery
                 'hd.needs_dispatch',
                 'hs.status_key',
                 'hs.status_label',
-                'reporter.name as reporter_name',
+                DB::raw("NULLIF(TRIM(CONCAT(COALESCE(reporter.first_name, ''), ' ', COALESCE(reporter.last_name, ''))), '') as reporter_name"),
                 'reporter.first_name as reporter_first_name',
                 'reporter.last_name as reporter_last_name',
-                DB::raw('COALESCE(members.member_total, h.member_count, 0) as member_total'),
+                DB::raw('COALESCE(members.member_total, 0) as member_total'),
                 DB::raw('COALESCE(devices.device_total, 0) as device_total'),
                 DB::raw('COALESCE(devices.active_device_total, 0) as active_device_total'),
                 'devices.lowest_battery',
@@ -135,15 +136,18 @@ class HouseholdStatusQuery
                 $searchQuery
                     ->where('h.household_name', 'like', "%{$search}%")
                     ->orWhere('h.household_id', 'like', "%{$search}%")
-                    ->orWhere('h.household_code', 'like', "%{$search}%")
                     ->orWhere('h.contact_number', 'like', "%{$search}%")
-                    ->orWhere('a.full_address', 'like', "%{$search}%")
-                    ->orWhere('a.purok_sitio', 'like', "%{$search}%");
+                    ->orWhere('a.street', 'like', "%{$search}%")
+                    ->orWhere('household_sitio.sitio_name', 'like', "%{$search}%")
+                    ->orWhere('household_purok.purok_name', 'like', "%{$search}%");
             });
         }
 
         if ($purok !== '' && $purok !== 'all') {
-            $query->where('a.purok_sitio', $purok);
+            $query->where(function ($purokQuery) use ($purok): void {
+                $purokQuery->where('household_sitio.sitio_name', $purok)
+                    ->orWhere('household_purok.purok_name', $purok);
+            });
         }
 
         if ($status === 'unchecked') {
@@ -298,7 +302,7 @@ class HouseholdStatusQuery
 
     public function getPurokSummary(?string $eventId)
     {
-        $areaExpression = "COALESCE(NULLIF(a.purok_sitio, ''), 'Unassigned')";
+        $areaExpression = "COALESCE(NULLIF(s.sitio_name, ''), 'Unassigned')";
         $unsafeKeys = [
             'not_evacuated',
             'displaced',
@@ -321,6 +325,7 @@ class HouseholdStatusQuery
 
         return DB::table('households as h')->whereIn('h.household_id', HouseholdEligibilityQuery::ids())
             ->leftJoin('addresses as a', 'a.address_id', '=', 'h.address_id')
+            ->leftJoin('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
             ->leftJoin('household_disasters as hd', function ($join) use ($eventId): void {
                 $join->on('hd.household_id', '=', 'h.household_id');
 
@@ -466,7 +471,6 @@ class HouseholdStatusQuery
                 'u.household_id',
                 'u.user_id',
                 'u.username',
-                'u.name',
                 'u.first_name',
                 'u.last_name',
                 'u.contact_number',

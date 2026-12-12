@@ -57,7 +57,13 @@ class MobileNavigationService
             ->whereNull('household.deleted_at')
             ->when($since !== null, fn ($query) => $query->where('household.updated_at', '>=', $since))
             ->orderBy('household.household_id')
-            ->get(['household.household_id', 'household.household_code', 'household.household_name', 'household.member_count', 'household.updated_at']);
+            ->get([
+                'household.household_id',
+                DB::raw('household.household_id as household_code'),
+                'household.household_name',
+                DB::raw('(SELECT COUNT(*) FROM household_members hm WHERE hm.household_id = household.household_id AND hm.deleted_at IS NULL) as member_count'),
+                'household.updated_at',
+            ]);
 
         $geotags = DB::table('geotagged_locations')
             ->whereIn('household_id', $householdIds->all())
@@ -98,13 +104,28 @@ class MobileNavigationService
                 && $planned->contains(fn ($ready) => (string) $ready->household_id === (string) $route->household_id)))->values();
         }
 
-        $centerQuery = DB::table('evacuation_centers')->where('status', 'active')
-            ->whereNull('deleted_at');
+        $centerQuery = DB::table('evacuation_centers as ec')->where('ec.status', 'active')
+            ->whereNull('ec.deleted_at');
         if ($since !== null) {
-            $centerQuery->where('updated_at', '>=', $since);
+            $centerQuery->where('ec.updated_at', '>=', $since);
         }
-        $centers = $centerQuery->orderBy('name')
-            ->get(['evacuation_center_id', 'name', 'center_type', 'latitude', 'longitude', 'capacity', 'current_occupancy', 'status', 'updated_at']);
+        $centerColumns = [
+            'ec.evacuation_center_id',
+            'ec.name',
+            DB::raw("'Evacuation center' as center_type"),
+            'ec.latitude',
+            'ec.longitude',
+            'ec.capacity',
+            'ec.status',
+            'ec.updated_at',
+        ];
+        if ($occupancies = \App\Models\EvacuationCenter::occupancySubquery()) {
+            $centerQuery->leftJoinSub($occupancies, 'ec_occ', 'ec_occ.center_id', '=', 'ec.evacuation_center_id');
+            $centerColumns[] = DB::raw('COALESCE(ec_occ.current_occupancy, 0) as current_occupancy');
+        } else {
+            $centerColumns[] = DB::raw('0 as current_occupancy');
+        }
+        $centers = $centerQuery->orderBy('ec.name')->get($centerColumns);
 
         $pack = DB::table('offline_packs')->where('is_active', true)->orderByDesc('version')->first();
         $packManifest = $pack ? [

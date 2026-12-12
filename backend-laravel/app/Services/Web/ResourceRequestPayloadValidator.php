@@ -58,9 +58,9 @@ class ResourceRequestPayloadValidator
             }
 
             $validated['category'] = $type->category ?: $validated['category'];
-            $validated['resource_type'] = $type->resource_type ?: $type->type_label ?: $type->item_name ?: ($validated['resource_type'] ?? null);
-            $validated['item_name'] = $type->item_name ?: ($validated['item_name'] ?? null);
-            $validated['unit'] = $type->unit ?: ($validated['unit'] ?? 'units');
+            $validated['resource_type'] = $type->type_label ?: ($validated['resource_type'] ?? null);
+            $validated['item_name'] = $validated['item_name'] ?? null;
+            $validated['unit'] = $validated['unit'] ?: (strtolower((string) $validated['category']) === 'personnel' ? 'personnel' : 'units');
 
             if (trim((string) $validated['category']) === '') {
                 throw ValidationException::withMessages([

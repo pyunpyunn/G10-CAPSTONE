@@ -84,9 +84,9 @@ class ArchiveQuery
             'household-status-logs', 'field-reports' => [
                 'hsl.status_log_id', 'hsl.disaster_id', 'hsl.location_label', 'hsl.location_accuracy_m',
                 'hsl.source', 'hsl.notes', 'hsl.submitted_at', 'hsl.battery_level', 'hsl.latitude', 'hsl.longitude',
-                'de.name as event_name', 'de.ended_at as event_ended_at', 'h.household_code', 'h.household_name',
-                'a.purok_sitio', 'hs.status_key', 'hs.status_label', 'r.full_name as responder_name',
-                DB::raw("COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))), ''), u.name, u.username) as submitter_name"),
+                'de.name as event_name', 'de.ended_at as event_ended_at', DB::raw('h.household_id as household_code'), 'h.household_name',
+                's.sitio_name as purok_sitio', 'hs.status_key', 'hs.status_label', 'r.full_name as responder_name',
+                DB::raw("COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))), ''), u.username) as submitter_name"),
             ],
             'dispatch-logs' => [
                 'ra.assignment_id', 'ra.disaster_id', 'ra.assigned_area', 'ra.status', 'ra.route_notes',
@@ -128,9 +128,9 @@ class ArchiveQuery
     private function householdStatusRows(Request $request, int $perPage, bool $asQuery = false): mixed
     {
         $query = $this->householdStatusQuery();
-        $this->applySearch($query, $request, ['hsl.status_log_id', 'de.name', 'h.household_code', 'h.household_name', 'hsl.location_label', 'hsl.notes', 'hsl.source', 'hs.status_label', 'r.full_name', 'u.name']);
+        $this->applySearch($query, $request, ['hsl.status_log_id', 'de.name', 'h.household_id', 'h.household_name', 'hsl.location_label', 'hsl.notes', 'hsl.source', 'hs.status_label', 'r.full_name', 'u.first_name', 'u.last_name']);
         $this->applyEventFilter($query, $request, 'hsl.disaster_id');
-        $this->applyPurokFilter($query, $request, 'a.purok_sitio');
+        $this->applyPurokFilter($query, $request, 's.sitio_name');
         $this->applyHouseholdStatusFilter($query, $request);
         if (!$request->filled('ids')) $this->excludeSavedGroupRecords($query, 'household-status-logs', 'hsl.status_log_id');
         if ($asQuery) return $query;
@@ -142,9 +142,9 @@ class ArchiveQuery
     {
         $query = $this->householdStatusQuery()
             ->where('hsl.notes', 'like', '%"report_type":"rescuer_field_report"%');
-        $this->applySearch($query, $request, ['hsl.status_log_id', 'de.name', 'h.household_code', 'h.household_name', 'hsl.location_label', 'hsl.notes', 'hsl.source', 'hs.status_label', 'r.full_name', 'u.name']);
+        $this->applySearch($query, $request, ['hsl.status_log_id', 'de.name', 'h.household_id', 'h.household_name', 'hsl.location_label', 'hsl.notes', 'hsl.source', 'hs.status_label', 'r.full_name', 'u.first_name', 'u.last_name']);
         $this->applyEventFilter($query, $request, 'hsl.disaster_id');
-        $this->applyPurokFilter($query, $request, 'a.purok_sitio');
+        $this->applyPurokFilter($query, $request, 's.sitio_name');
         $this->applyHouseholdStatusFilter($query, $request);
         if (!$request->filled('ids')) $this->excludeSavedGroupRecords($query, 'field-reports', 'hsl.status_log_id');
         if ($asQuery) return $query;
@@ -158,10 +158,11 @@ class ArchiveQuery
             ->leftJoin('disaster_events as de', 'de.event_id', '=', 'hsl.disaster_id')
             ->leftJoin('households as h', 'h.household_id', '=', 'hsl.household_id')
             ->leftJoin('addresses as a', 'a.address_id', '=', 'h.address_id')
+            ->leftJoin('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
             ->leftJoin('household_statuses as hs', 'hs.status_id', '=', 'hsl.status_id')
             ->leftJoin('responders as r', 'r.responder_id', '=', 'hsl.responder_id')
             ->leftJoin('users as u', 'u.user_id', '=', 'hsl.submitted_by_user_id')
-            ->select(['hsl.*', 'de.name as event_name', 'de.started_at as event_started_at', 'de.ended_at as event_ended_at', 'h.household_code', 'h.household_name', 'a.purok_sitio', 'hs.status_key', 'hs.status_label', 'r.full_name as responder_name', DB::raw("COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))), ''), u.name, u.username) as submitter_name")]);
+            ->select(['hsl.*', 'de.name as event_name', 'de.started_at as event_started_at', 'de.ended_at as event_ended_at', DB::raw('h.household_id as household_code'), 'h.household_name', 's.sitio_name as purok_sitio', 'hs.status_key', 'hs.status_label', 'r.full_name as responder_name', DB::raw("COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))), ''), u.username) as submitter_name")]);
     }
 
     private function dispatchRows(Request $request, int $perPage, bool $asQuery = false): mixed
@@ -175,8 +176,37 @@ class ArchiveQuery
 
     private function resourceRequestRows(Request $request, int $perPage, bool $asQuery = false): mixed
     {
-        $query = ResourceRequest::query()->from('resource_requests as rr')->leftJoin('resource_request_status as rrs', 'rrs.status_id', '=', 'rr.status_id')->leftJoin('disaster_events as de', 'de.event_id', '=', 'rr.source_reference')->leftJoin('evacuation_centers as ec', 'ec.evacuation_center_id', '=', 'rr.evacuation_center_id')->select(['rr.*', 'de.name as event_name', 'de.started_at as event_started_at', 'de.ended_at as event_ended_at', 'ec.name as evacuation_center_name', 'ec.osm_address as evacuation_center_address', 'ec.current_event_id as evacuation_event_id', 'rrs.status_key as request_status_key', 'rrs.status_label as request_status_label']);
-        $this->applySearch($query, $request, ['rr.request_id', 'rr.request_source', 'rr.source_reference', 'rr.requested_by', 'rr.resource_type', 'rr.item_name', 'rr.description', 'rr.validation_status', 'rr.tracking_reference', 'ec.name', 'ec.osm_address']); $this->applyEventFilter($query, $request, 'rr.source_reference'); $this->applyResourcePurokFilter($query, $request); $this->applyResourceStatusFilter($query, $request); if (!$request->filled('ids')) $this->excludeSavedGroupRecords($query, 'resource-requests', 'rr.request_id');
+        $query = ResourceRequest::query()->from('resource_requests as rr')
+            ->leftJoin('resource_request_status as rrs', 'rrs.status_id', '=', 'rr.status_id')
+            ->leftJoin('resource_request_types as rrt', 'rrt.type_id', '=', 'rr.resource_type_id')
+            ->leftJoin('disaster_events as de', 'de.event_id', '=', 'rr.source_reference')
+            ->leftJoin('evacuation_centers as ec', 'ec.evacuation_center_id', '=', 'rr.evacuation_center_id');
+        $columns = [
+            'rr.*',
+            DB::raw("CASE WHEN rrt.type_key = 'other' AND rr.item_name IS NOT NULL AND rr.item_name <> '' THEN rr.item_name ELSE COALESCE(rrt.type_label, rr.item_name) END as resource_type"),
+            'rrt.category as category',
+            'de.name as event_name',
+            'de.started_at as event_started_at',
+            'de.ended_at as event_ended_at',
+            'ec.name as evacuation_center_name',
+            'ec.osm_address as evacuation_center_address',
+            'rrs.status_key as request_status_key',
+            'rrs.status_label as request_status_label',
+        ];
+        if ($activeEvents = \App\Models\EvacuationCenter::activeEventSubquery()) {
+            $query->leftJoinSub($activeEvents, 'ec_active_event', 'ec_active_event.evacuation_center_id', '=', 'ec.evacuation_center_id');
+            $columns[] = 'ec_active_event.event_id as evacuation_event_id';
+        } else {
+            $columns[] = DB::raw('NULL as evacuation_event_id');
+        }
+        if ($latestVal = ResourceRequest::latestValidationSubquery()) {
+            $query->leftJoinSub($latestVal, 'rv_latest', 'rv_latest.request_id', '=', 'rr.request_id');
+            array_push($columns, DB::raw('COALESCE(rv_latest.validated_by_user_id, rr.handled_by) as validated_by_user_id'), 'rv_latest.validated_at', 'rv_latest.validation_notes');
+        } else {
+            array_push($columns, 'rr.handled_by as validated_by_user_id', DB::raw('NULL as validated_at'), DB::raw('NULL as validation_notes'));
+        }
+        $query->select($columns);
+        $this->applySearch($query, $request, ['rr.request_id', 'rr.request_source', 'rr.source_reference', 'rr.requested_by', 'rrt.type_label', 'rr.item_name', 'rr.description', 'rr.validation_status', 'rr.tracking_reference', 'ec.name', 'ec.osm_address']); $this->applyEventFilter($query, $request, 'rr.source_reference'); $this->applyResourcePurokFilter($query, $request); $this->applyResourceStatusFilter($query, $request); if (!$request->filled('ids')) $this->excludeSavedGroupRecords($query, 'resource-requests', 'rr.request_id');
         if ($asQuery) return $query;
         $paginator = $query->orderByDesc('rr.created_at')->paginate($this->perPage($request, $perPage));
         return [$paginator, collect($paginator->items())->map(fn (object $row): array => $this->presenter->formatResourceRequest($row))->values()->all()];
@@ -308,7 +338,7 @@ class ArchiveQuery
     private function applyDisasterPurokFilter(object $query, Request $request): void
     {
         $purok = trim((string) $request->query('purok', 'all')); if ($purok === '' || $purok === 'all') return;
-        $query->whereExists(function ($inner) use ($purok): void { $inner->selectRaw('1')->from('household_disasters as hd')->join('households as h', 'h.household_id', '=', 'hd.household_id')->leftJoin('addresses as a', 'a.address_id', '=', 'h.address_id')->whereColumn('hd.disaster_id', 'de.event_id')->where('a.purok_sitio', 'like', "%{$purok}%"); });
+        $query->whereExists(function ($inner) use ($purok): void { $inner->selectRaw('1')->from('household_disasters as hd')->join('households as h', 'h.household_id', '=', 'hd.household_id')->leftJoin('addresses as a', 'a.address_id', '=', 'h.address_id')->leftJoin('sitios as s', 's.sitio_id', '=', 'a.sitio_id')->whereColumn('hd.disaster_id', 'de.event_id')->where('s.sitio_name', 'like', "%{$purok}%"); });
     }
     private function applyResourcePurokFilter(object $query, Request $request): void
     {
@@ -345,7 +375,7 @@ class ArchiveQuery
     private function eventOptions(): array { return DB::table('disaster_events')->whereNull('deleted_at')->orderByDesc('started_at')->limit(80)->get(['event_id', 'name', 'started_at', 'ended_at'])->map(fn (object $e): array => ['event_id' => $e->event_id, 'name' => $e->name, 'label' => $e->name.' - '.$this->presenter->formatDate($e->started_at), 'status' => $e->ended_at ? 'Closed' : 'Active'])->values()->all(); }
     private function purokOptions(): array
     {
-        $p = DB::table('addresses')->whereNotNull('purok_sitio')->where('purok_sitio', '<>', '')->select('purok_sitio')->distinct()->orderBy('purok_sitio')->pluck('purok_sitio')->values()->all();
+        $p = DB::table('sitios')->whereNotNull('sitio_name')->where('sitio_name', '<>', '')->select('sitio_name')->distinct()->orderBy('sitio_name')->pluck('sitio_name')->values()->all();
         return $p;
     }
     private function statusOptions(): array { return [['key'=>'active','label'=>'Active'],['key'=>'critical','label'=>'Critical'],['key'=>'closed','label'=>'Closed'],['key'=>'generated','label'=>'Generated'],['key'=>'verified','label'=>'Verified'],['key'=>'forwarded','label'=>'Forwarded'],['key'=>'returned','label'=>'Returned'],['key'=>'completed','label'=>'Completed']]; }

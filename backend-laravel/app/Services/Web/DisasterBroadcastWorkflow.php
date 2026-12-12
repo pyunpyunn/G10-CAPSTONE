@@ -50,7 +50,6 @@ class DisasterBroadcastWorkflow
                 $event['rescue_priority_version'] = RescuePrioritySetting::query()->orderByDesc('version')->value('version');
             }
             DisasterEvent::query()->create($event);
-            $this->syncEventTypeAssociation($eventId, (int) $validated['type_id']);
 
             return $eventId;
         });
@@ -84,7 +83,6 @@ class DisasterBroadcastWorkflow
 
             $event->fill($validated);
             $event->save();
-            $this->syncEventTypeAssociation($eventId, (int) $validated['type_id']);
 
             return 'updated';
         });
@@ -453,39 +451,6 @@ class DisasterBroadcastWorkflow
     public function jsonText(array $value): string
     {
         return json_encode($value, JSON_UNESCAPED_SLASHES);
-    }
-
-    private function syncEventTypeAssociation(string $eventId, int $typeId): void
-    {
-        if (! Schema::hasTable('disaster_event_types')
-            || ! Schema::hasColumn('disaster_event_types', 'event_type_id')
-            || ! Schema::hasColumn('disaster_event_types', 'event_id')
-            || ! Schema::hasColumn('disaster_event_types', 'type_id')) {
-            return;
-        }
-
-        $alreadyLinked = DB::table('disaster_event_types')
-            ->where('event_id', $eventId)
-            ->where('type_id', $typeId)
-            ->exists();
-        if ($alreadyLinked) return;
-
-        DB::table('disaster_event_types')->where('event_id', $eventId)->delete();
-        $unassigned = DB::table('disaster_event_types')
-            ->whereNull('event_id')
-            ->where('type_id', $typeId)
-            ->lockForUpdate()
-            ->first();
-
-        if ($unassigned) {
-            DB::table('disaster_event_types')
-                ->where('event_type_id', $unassigned->event_type_id)
-                ->update(['event_id' => $eventId]);
-            return;
-        }
-
-        $eventTypeId = ((int) DB::table('disaster_event_types')->lockForUpdate()->max('event_type_id')) + 1;
-        DB::table('disaster_event_types')->insert(['event_type_id' => $eventTypeId, 'event_id' => $eventId, 'type_id' => $typeId]);
     }
 }
 

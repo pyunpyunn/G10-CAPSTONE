@@ -237,14 +237,15 @@ class OneSignalNotificationService
             || ! Schema::hasTable('households')
             || ! Schema::hasColumn('households', 'address_id')
             || ! Schema::hasTable('addresses')
-            || ! Schema::hasColumn('addresses', 'purok_sitio')) {
+            || ! Schema::hasTable('sitios')) {
             return;
         }
 
         $query
             ->join('households as h_filter', 'h_filter.household_id', '=', 'dt.household_id')
             ->join('addresses as a_filter', 'a_filter.address_id', '=', 'h_filter.address_id')
-            ->whereIn('a_filter.purok_sitio', $purokNames);
+            ->join('sitios as s_filter', 's_filter.sitio_id', '=', 'a_filter.sitio_id')
+            ->whereIn('s_filter.sitio_name', $purokNames);
     }
 
     private function isConfigured(): bool

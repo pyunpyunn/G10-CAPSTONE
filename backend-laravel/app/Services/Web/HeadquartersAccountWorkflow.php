@@ -24,7 +24,7 @@ class HeadquartersAccountWorkflow
             ->leftJoin('rescue_teams as t', 't.team_id', '=', 'p.team_id')
             ->whereIn('r.role_key', self::WEB_ROLE_KEYS)
             ->orderBy('u.username')
-            ->get(['u.user_id', 'u.username', 'u.first_name', 'u.last_name', 'u.name', 'u.email',
+            ->get(['u.user_id', 'u.username', 'u.first_name', 'u.last_name', 'u.email',
                 'u.contact_number', 'u.is_active', 'u.must_change_password', 'r.role_name', 'r.role_key',
                 'p.responder_id', 'p.team_id', 't.team_name', 't.team_code', 't.team_type', 't.leader_responder_id']);
 
@@ -87,7 +87,6 @@ class HeadquartersAccountWorkflow
                 'login_id' => $accountId,
                 'first_name' => trim($validated['first_name']),
                 'last_name' => trim($validated['last_name']),
-                'name' => trim($validated['first_name'].' '.$validated['last_name']),
                 'email' => $validated['email'] ?? null,
                 'contact_number' => $validated['contact_number'] ?? null,
                 'role_id' => $role->role_id,
@@ -144,7 +143,7 @@ class HeadquartersAccountWorkflow
             'user_id' => $account->user_id,
             'account_type' => 'command_center',
             'account_type_label' => $account->role_name ?: 'Web account',
-            'name' => trim((string) ($account->name ?: trim(($account->first_name ?? '').' '.($account->last_name ?? '')))),
+            'name' => trim(($account->first_name ?? '').' '.($account->last_name ?? '')),
             'first_name' => $account->first_name,
             'last_name' => $account->last_name,
             'email' => $account->email,

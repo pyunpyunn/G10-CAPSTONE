@@ -20,10 +20,10 @@ class SharedResqDataMerge
             }
             if ($source->getSchemaBuilder()->hasTable('official_advisory_notifications')) {
                 foreach ($source->table('official_advisory_notifications')->get() as $row) {
-                    $this->insert('notifications', ['advisory_fingerprint' => $row->fingerprint], [
-                        'advisory_source' => $row->source, 'advisory_fingerprint' => $row->fingerprint,
-                        'advisory_title' => $row->title, 'message' => $row->body,
-                        'advisory_source_url' => $row->source_url, 'created_at' => $row->created_at,
+                    $this->insert('official_advisories', ['fingerprint' => $row->fingerprint], [
+                        'source' => $row->source, 'fingerprint' => $row->fingerprint,
+                        'title' => $row->title, 'body' => $row->body,
+                        'source_url' => $row->source_url, 'created_at' => $row->created_at,
                     ], $write);
                 }
             }
@@ -44,7 +44,9 @@ class SharedResqDataMerge
                     if (DB::table('household_members')->where('member_id', $row->old_member_id)->exists()) {
                         $this->count('preserved', 'household_members:original_id');
                     } elseif (DB::table('household_members')->where('member_id', $row->member_id)->exists()) {
-                        $this->fill('household_members', ['member_id' => $row->member_id], ['legacy_member_id' => $row->old_member_id], $write);
+                        if (\Illuminate\Support\Facades\Schema::hasColumn('household_members', 'legacy_member_id')) {
+                            $this->fill('household_members', ['member_id' => $row->member_id], ['legacy_member_id' => $row->old_member_id], $write);
+                        }
                     } else $this->count('deferred', 'member_mapping:unmatched_member');
                 }
             }

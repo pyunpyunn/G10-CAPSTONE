@@ -256,7 +256,6 @@ class RescueTeamRosterSeeder extends Seeder
         $userData = [
             'first_name' => $firstName,
             'last_name' => $lastName,
-            'name' => $fullName,
             'username' => $accountId,
             'login_id' => $accountId,
             'email' => strtolower($accountId).'@example.invalid',

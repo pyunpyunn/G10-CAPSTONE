@@ -194,7 +194,6 @@ class DisasterBroadcastService
             if (Schema::hasColumn('disaster_types', 'created_at')) $row['created_at'] = now();
             if (Schema::hasColumn('disaster_types', 'updated_at')) $row['updated_at'] = now();
             DB::table('disaster_types')->insert($row);
-            $this->createUnassignedEventTypeAssociation($typeId);
 
             if ($hasSeverity) {
                 foreach ($severityEntries as $index => $level) {
@@ -257,9 +256,6 @@ class DisasterBroadcastService
                     ->all();
             }
 
-            if (Schema::hasTable('disaster_event_types') && Schema::hasColumn('disaster_event_types', 'type_id')) {
-                DB::table('disaster_event_types')->where('type_id', $typeId)->delete();
-            }
             if (Schema::hasTable('disaster_type_severity_levels') && Schema::hasColumn('disaster_type_severity_levels', 'type_id')) {
                 DB::table('disaster_type_severity_levels')->where('type_id', $typeId)->delete();
             }
@@ -288,22 +284,6 @@ class DisasterBroadcastService
             'message' => 'Disaster type deleted.',
             'data' => ['disaster_types' => $this->query->getDisasterTypes()],
         ]);
-    }
-
-    private function createUnassignedEventTypeAssociation(int $typeId): void
-    {
-        if (! Schema::hasTable('disaster_event_types')
-            || ! Schema::hasColumn('disaster_event_types', 'event_type_id')
-            || ! Schema::hasColumn('disaster_event_types', 'type_id')) {
-            return;
-        }
-
-        $row = [
-            'event_type_id' => ((int) DB::table('disaster_event_types')->lockForUpdate()->max('event_type_id')) + 1,
-            'type_id' => $typeId,
-        ];
-        if (Schema::hasColumn('disaster_event_types', 'event_id')) $row['event_id'] = null;
-        DB::table('disaster_event_types')->insert($row);
     }
 
     private function deleteCatalogRow(string $table, string $key, mixed $value): void

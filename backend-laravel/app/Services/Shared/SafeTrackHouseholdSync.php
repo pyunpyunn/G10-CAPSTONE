@@ -42,12 +42,12 @@ class SafeTrackHouseholdSync
                     throw new RuntimeException('SafeTrack household is locally deleted; manual review required.');
                 }
                 $values = array_intersect_key($record, array_flip([
-                    'household_name', 'email', 'contact_number', 'emergency_contact', 'member_count',
+                    'household_name', 'email', 'contact_number', 'emergency_contact',
                 ]));
                 $values['updated_at'] = $now;
                 $location = $record['location'] ?? [];
                 if ($location) {
-                    $address = array_intersect_key($location, array_flip(['street', 'barangay_name']));
+                    $address = array_intersect_key($location, array_flip(['street']));
                     foreach (['barangay_id' => 'barangays', 'sitio_id' => 'sitios'] as $key => $table) {
                         if (isset($location[$key])) {
                             if (! DB::table($table)->where($key, $location[$key])->exists()) {
@@ -73,9 +73,14 @@ class SafeTrackHouseholdSync
                         throw new RuntimeException('SafeTrack member identity conflicts with an existing record.');
                     }
                     $values = array_intersect_key($member, array_flip([
-                        'first_name', 'middle_name', 'last_name', 'birth_date', 'gender', 'relation',
+                        'first_name', 'middle_name', 'last_name', 'birth_date', 'gender_id', 'relationship_id',
                         'is_household_head', 'is_pwd', 'is_senior', 'is_pregnant',
                     ]));
+                    if (! isset($values['gender_id']) && ! empty($member['gender'])) {
+                        $g = strtolower(trim((string) $member['gender']));
+                        if (in_array($g, ['m', 'male'], true)) $values['gender_id'] = 1;
+                        elseif (in_array($g, ['f', 'female'], true)) $values['gender_id'] = 2;
+                    }
                     $values['household_id'] = $id;
                     $values['updated_at'] = $now;
                     if ($existing) DB::table('household_members')->where('member_id', $memberId)->update($values);

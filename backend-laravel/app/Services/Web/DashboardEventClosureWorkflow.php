@@ -98,10 +98,17 @@ class DashboardEventClosureWorkflow
 
     private function clearCurrentEventReferences(string $eventId, Carbon $endedAt): int
     {
-        if (! Schema::hasTable('evacuation_centers') || ! Schema::hasColumn('evacuation_centers', 'current_event_id')) return 0;
-        $updates = ['current_event_id' => null];
-        if (Schema::hasColumn('evacuation_centers', 'updated_at')) $updates['updated_at'] = $endedAt;
-        return EvacuationCenter::query()->where('current_event_id', $eventId)->update($updates);
+        if (Schema::hasTable('evacuation_centers') && Schema::hasColumn('evacuation_centers', 'current_event_id')) {
+            $updates = ['current_event_id' => null];
+            if (Schema::hasColumn('evacuation_centers', 'updated_at')) $updates['updated_at'] = $endedAt;
+            return EvacuationCenter::query()->where('current_event_id', $eventId)->update($updates);
+        }
+
+        if (Schema::hasTable('event_center_history')) {
+            return (int) DB::table('event_center_history')->where('event_id', $eventId)->count();
+        }
+
+        return 0;
     }
 
     private function closeHouseholdReporting(string $eventId, Carbon $endedAt): void

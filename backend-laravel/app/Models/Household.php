@@ -16,16 +16,36 @@ class Household extends Model
 
     protected $keyType = 'string';
 
-    protected $fillable = ['household_code', 'household_number', 'household_name', 'email', 'created_by', 'contact_number', 'emergency_contact', 'member_count', 'address_id'];
+    protected $fillable = ['household_name', 'email', 'created_by', 'contact_number', 'emergency_contact', 'address_id'];
 
     protected function casts(): array
     {
         return [
-            'member_count' => 'integer',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
             'deleted_at' => 'datetime',
         ];
+    }
+
+    public function getHouseholdCodeAttribute(): string
+    {
+        return (string) ($this->attributes['household_id'] ?? '');
+    }
+
+    public function getHouseholdNumberAttribute(): string
+    {
+        return (string) ($this->attributes['household_id'] ?? '');
+    }
+
+    public function getMemberCountAttribute(): int
+    {
+        if (array_key_exists('members_count', $this->attributes)) {
+            return (int) $this->attributes['members_count'];
+        }
+        if ($this->relationLoaded('members')) {
+            return $this->getRelation('members')->count();
+        }
+        return $this->exists ? $this->members()->whereNull('deleted_at')->count() : 0;
     }
 
     public function address(): BelongsTo
@@ -62,7 +82,7 @@ class Household extends Model
     {
         $term = trim((string) $term);
 
-        return $term === '' ? $query : $query->where(fn (Builder $q) => $q->where('household_name', 'like', "%{$term}%")->orWhere('household_id', 'like', "%{$term}%")->orWhere('household_code', 'like', "%{$term}%")->orWhere('contact_number', 'like', "%{$term}%"));
+        return $term === '' ? $query : $query->where(fn (Builder $q) => $q->where('household_name', 'like', "%{$term}%")->orWhere('household_id', 'like', "%{$term}%")->orWhere('contact_number', 'like', "%{$term}%"));
     }
 }
 

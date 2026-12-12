@@ -15,7 +15,10 @@ class Address extends Model
 
     public $incrementing = false;
 
-    protected $fillable = ['street_address', 'street', 'barangay_id', 'sitio_id', 'purok_sitio', 'house_number', 'purok_id', 'zipcode_id', 'zip_code', 'full_address'];
+    protected $fillable = [
+        'street', 'barangay_id', 'sitio_id', 'house_number', 'purok_id', 'zipcode_id',
+        'is_apartment', 'building_name', 'floor_number', 'unit_number', 'room_number', 'landmark',
+    ];
 
     public function households(): HasMany
     {
@@ -27,9 +30,36 @@ class Address extends Model
         return $this->belongsTo(Barangay::class, 'barangay_id', 'barangay_id');
     }
 
+    public function sitio(): BelongsTo
+    {
+        return $this->belongsTo(Sitio::class, 'sitio_id', 'sitio_id');
+    }
+
     public function purok(): BelongsTo
     {
         return $this->belongsTo(Purok::class, 'purok_id', 'purok_id');
+    }
+
+    public function getPurokSitioAttribute(): ?string
+    {
+        return $this->sitio?->sitio_name ?? $this->purok?->purok_name;
+    }
+
+    public function getBarangayNameAttribute(): ?string
+    {
+        return $this->barangay?->barangay_name;
+    }
+
+    public function getFullAddressAttribute(): ?string
+    {
+        $parts = array_filter([
+            $this->attributes['house_number'] ?? null,
+            $this->attributes['street'] ?? null,
+            $this->purok_sitio,
+            $this->barangay_name,
+        ]);
+
+        return $parts !== [] ? implode(', ', $parts) : null;
     }
 }
 

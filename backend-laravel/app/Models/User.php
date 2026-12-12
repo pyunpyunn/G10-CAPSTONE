@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use App\Support\RequestSchema as Schema;
@@ -28,30 +29,22 @@ class User extends Authenticatable
         'last_name',
         'username',
         'login_id',
-        'name',
         'email',
         'password',
         'role_id',
         'role',
         'contact_number',
-        'assigned_center_id',
         'household_id',
         'member_id',
         'is_active',
         'must_change_password',
         'profile_photo',
-        'security_question_1',
-        'security_answer_1',
-        'security_question_2',
-        'security_answer_2',
         'password_changed_at',
     ];
 
     protected $hidden = [
         'password',
         'temp_password',
-        'security_answer_1',
-        'security_answer_2',
     ];
 
     /**
@@ -87,6 +80,12 @@ class User extends Authenticatable
         return $this->belongsTo(HouseholdMember::class, 'member_id', 'member_id');
     }
 
+    public function securityQuestions(): HasMany
+    {
+        return $this->hasMany(UserSecurityQuestion::class, 'user_id', 'user_id')
+            ->orderBy('position');
+    }
+
     public function getKeyName(): string
     {
         return Schema::hasColumn($this->getTable(), 'user_id') ? 'user_id' : 'id';
@@ -94,9 +93,12 @@ class User extends Authenticatable
 
     public function getFullNameAttribute(): string
     {
-        $fullName = trim(($this->attributes['first_name'] ?? '').' '.($this->attributes['last_name'] ?? ''));
+        return trim(($this->attributes['first_name'] ?? '').' '.($this->attributes['last_name'] ?? ''));
+    }
 
-        return $fullName !== '' ? $fullName : ($this->attributes['name'] ?? '');
+    public function getNameAttribute(): string
+    {
+        return $this->full_name;
     }
 
     public function getUsernameAttribute($value): ?string
@@ -199,11 +201,32 @@ class User extends Authenticatable
 
         $key = $this->roleKey();
         if ($key === 'operations_admin') return true;
+        if (! $this->relationLoaded('role') && ! empty($this->attributes['role_id'])) {
+            $this->loadMissing('role.permissions');
+        }
         $role = $this->relationLoaded('role') ? $this->getRelation('role') : null;
         if ($role?->can_manage_personnel !== null) {
             $modules = app(\App\Services\Web\WebAccessPolicy::class)->modulesFor($this);
             return (bool) $role->can_manage_personnel && in_array('personnel_access', $modules, true);
         }
         return false;
+    }
+
+    public function getAssignedCenterIdAttribute(): ?string
+    {
+        if (! $this->exists || ! Schema::hasTable('center_personnel_assignments')) {
+            return isset($this->attributes['assigned_center_id'])
+                ? (string) $this->attributes['assigned_center_id']
+                : null;
+        }
+
+        $centerId = DB::table('center_personnel_assignments')
+            ->where('user_id', $this->getKey())
+            ->where('status', 'active')
+            ->whereNull('relieved_at')
+            ->orderByDesc('assignment_id')
+            ->value('evacuation_center_id');
+
+        return $centerId !== null && $centerId !== '' ? (string) $centerId : null;
     }
 }

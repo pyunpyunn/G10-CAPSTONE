@@ -14,7 +14,7 @@ class PersonnelRoleService
     {
         $counts = DB::table('users')->selectRaw('role_id, COUNT(*) as total')->groupBy('role_id')->pluck('total', 'role_id');
         $roleKeys = array_merge(array_keys(WebAccessPolicy::MODULES), ['tl', 'tm']);
-        return ['roles' => Role::query()->whereIn('role_key', $roleKeys)->orderBy('role_name')->get()->map(function ($role) use ($counts) {
+        return ['roles' => Role::query()->with('permissions')->whereIn('role_key', $roleKeys)->orderBy('role_name')->get()->map(function ($role) use ($counts) {
             $base = $role->base_role_key ?: $role->role_key;
             $allowedModules = WebAccessPolicy::MODULES[$base] ?? [];
             $modules = in_array($base, ['operations_admin', 'rescuer'], true)

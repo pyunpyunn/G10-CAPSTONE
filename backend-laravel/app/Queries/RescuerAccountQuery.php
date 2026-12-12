@@ -60,7 +60,7 @@ class RescuerAccountQuery
             ->leftJoin('rescue_teams as rt', 'rt.team_id', '=', 'r.team_id')
             ->whereNull('r.deleted_at')
             ->select(['r.*', 'u.email', 'u.first_name as user_first_name', 'u.last_name as user_last_name',
-                'u.name as user_full_name', 'u.username as user_username', 'u.is_active', 'u.must_change_password',
+                DB::raw("NULLIF(TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))), '') as user_full_name"), 'u.username as user_username', 'u.is_active', 'u.must_change_password',
                 'role.role_key', 'role.role_id as access_role_id', 'role.role_name as access_role_name', 'rt.team_name', 'rt.team_code', 'rt.team_type']);
     }
 
@@ -89,6 +89,7 @@ class RescuerAccountQuery
         $teams = DB::table('rescue_teams as rt')
             ->leftJoin('responders as leader', 'leader.responder_id', '=', 'rt.leader_responder_id')
             ->leftJoin('addresses as a', 'a.address_id', '=', 'rt.assigned_purok_id')
+            ->leftJoin('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
             ->orderBy('rt.team_name')
             ->get([
                 'rt.team_id',
@@ -99,7 +100,7 @@ class RescuerAccountQuery
                 'rt.leader_responder_id',
                 'rt.duty_status',
                 'leader.full_name as leader_name',
-                'a.purok_sitio',
+                's.sitio_name as purok_sitio',
             ]);
         $membersByTeam = DB::table('responders')
             ->whereNotNull('team_id')
@@ -231,15 +232,16 @@ class RescuerAccountQuery
 
     public function purokAddressOptions(): array
     {
-        return DB::table('addresses')
-            ->whereNull('deleted_at')
-            ->whereNotNull('purok_sitio')
-            ->where('purok_sitio', '<>', '')
-            ->groupBy('purok_sitio')
-            ->orderBy('purok_sitio')
+        return DB::table('addresses as a')
+            ->join('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
+            ->whereNull('a.deleted_at')
+            ->whereNotNull('s.sitio_name')
+            ->where('s.sitio_name', '<>', '')
+            ->groupBy('s.sitio_name')
+            ->orderBy('s.sitio_name')
             ->get([
-                DB::raw('MIN(address_id) as address_id'),
-                'purok_sitio',
+                DB::raw('MIN(a.address_id) as address_id'),
+                's.sitio_name as purok_sitio',
             ])
             ->map(fn (object $row): array => [
                 'address_id' => (int) $row->address_id,
@@ -270,17 +272,15 @@ class RescuerAccountQuery
 
     public function purokOptions(): array
     {
-        $puroks = DB::table('addresses')
-            ->whereNotNull('purok_sitio')
-            ->where('purok_sitio', '<>', '')
-            ->select('purok_sitio')
+        return DB::table('sitios')
+            ->whereNotNull('sitio_name')
+            ->where('sitio_name', '<>', '')
+            ->select('sitio_name')
             ->distinct()
-            ->orderBy('purok_sitio')
-            ->pluck('purok_sitio')
+            ->orderBy('sitio_name')
+            ->pluck('sitio_name')
             ->values()
             ->all();
-
-        return $puroks;
     }
 
     public function viewData(): array

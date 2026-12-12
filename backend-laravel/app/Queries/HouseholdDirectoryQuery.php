@@ -125,14 +125,14 @@ class HouseholdDirectoryQuery
                         'household' => [
                             'household_id' => $row->household_id,
                             'address_id' => $row->address_id,
-                            'household_code' => $row->household_code,
-                            'household_number' => $row->household_number,
+                            'household_code' => $row->household_code ?? $row->household_id,
+                            'household_number' => $row->household_number ?? $row->household_id,
                             'household_name' => $row->household_name,
                             'email' => $row->email,
                             'created_by' => $row->created_by,
                             'contact_number' => $row->contact_number,
                             'emergency_contact' => $row->emergency_contact,
-                            'member_count' => $row->member_count === null ? null : (int) $row->member_count,
+                            'member_count' => $householdMembers->count(),
                             'created_at' => $row->created_at,
                             'updated_at' => $row->updated_at,
                         ],
@@ -177,7 +177,7 @@ class HouseholdDirectoryQuery
     private function assertSchema(): void
     {
         $requiredColumns = [
-            'households' => ['household_id', 'address_id', 'member_count'],
+            'households' => ['household_id', 'address_id'],
             'addresses' => ['address_id', 'sitio_id', 'purok_id'],
             'sitios' => ['sitio_id', 'sitio_name'],
             'puroks' => ['purok_id', 'purok_name', 'sitio_id'],
@@ -316,11 +316,13 @@ class HouseholdDirectoryQuery
             ->selectRaw('COUNT(*) AS actual_member_count')
             ->when(Schema::hasColumn('household_members', 'deleted_at'), fn (Builder $query) => $query->whereNull('deleted_at'))
             ->groupBy('household_id');
-        $memberCountMismatches = DB::table('households as h')
-            ->leftJoinSub($memberCounts, 'members', 'members.household_id', '=', 'h.household_id')
-            ->when(Schema::hasColumn('households', 'deleted_at'), fn (Builder $query) => $query->whereNull('h.deleted_at'))
-            ->whereRaw('COALESCE(h.member_count, 0) <> COALESCE(members.actual_member_count, 0)')
-            ->count();
+        $memberCountMismatches = Schema::hasColumn('households', 'member_count')
+            ? DB::table('households as h')
+                ->leftJoinSub($memberCounts, 'members', 'members.household_id', '=', 'h.household_id')
+                ->when(Schema::hasColumn('households', 'deleted_at'), fn (Builder $query) => $query->whereNull('h.deleted_at'))
+                ->whereRaw('COALESCE(h.member_count, 0) <> COALESCE(members.actual_member_count, 0)')
+                ->count()
+            : 0;
 
         $accounts = DB::table('users as u')
             ->whereNotNull('u.household_id')

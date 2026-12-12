@@ -40,7 +40,6 @@ class RescuerAccountWriteWorkflow
                 'user_id' => $userId,
                 'first_name' => $firstName,
                 'last_name' => $lastName,
-                'name' => $fullName,
                 'username' => $validated['account_id'],
                 'login_id' => $validated['account_id'],
                 'email' => $validated['email'] ?? null,
@@ -143,7 +142,6 @@ class RescuerAccountWriteWorkflow
             $userUpdate = [
                 'first_name' => $firstName,
                 'last_name' => $lastName,
-                'name' => $fullName,
                 'email' => $validated['email'] ?? null,
                 'contact_number' => $validated['contact_number'],
                 'is_active' => $validated['account_status'] === 'disabled' ? 0 : 1,

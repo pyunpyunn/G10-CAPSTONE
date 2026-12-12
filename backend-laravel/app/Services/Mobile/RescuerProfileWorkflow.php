@@ -69,7 +69,6 @@ class RescuerProfileWorkflow
                 ->update($this->support->filterColumns('users', [
                     'first_name' => trim($validated['first_name']),
                     'last_name' => trim($validated['last_name']),
-                    'name' => $fullName,
                     'username' => $username,
                     'email' => $validated['email'] ?? null,
                     'contact_number' => $validated['contact_number'],

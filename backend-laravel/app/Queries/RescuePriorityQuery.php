@@ -39,14 +39,15 @@ class RescuePriorityQuery
 
         $areaImpact = Household::query()->from('households as area_household')
             ->join('addresses as area_address', 'area_address.address_id', '=', 'area_household.address_id')
+            ->leftJoin('sitios as area_sitio', 'area_sitio.sitio_id', '=', 'area_address.sitio_id')
             ->leftJoin('household_disasters as area_disaster', fn ($join) => $join
                 ->on('area_disaster.household_id', '=', 'area_household.household_id')
                 ->where('area_disaster.disaster_id', $eventId))
             ->leftJoin('household_statuses as area_status', 'area_status.status_id', '=', 'area_disaster.current_status_id')
             ->whereNull('area_household.deleted_at')
             ->whereIn('area_address.purok_id', HouseholdEligibilityQuery::puroks($barangayId))
-            ->groupBy('area_address.purok_sitio')
-            ->selectRaw('area_address.purok_sitio as area_name, COUNT(DISTINCT area_household.household_id) as total_households')
+            ->groupBy('area_sitio.sitio_name')
+            ->selectRaw('area_sitio.sitio_name as area_name, COUNT(DISTINCT area_household.household_id) as total_households')
             ->selectRaw("COUNT(DISTINCT CASE WHEN area_status.status_key IN ('unsafe', 'needs_help', 'needs_assistance') THEN area_household.household_id END) as impacted_households");
 
         $hasMemberStatuses = Schema::hasTable('member_disaster_statuses') && Schema::hasTable('member_statuses');
@@ -54,11 +55,12 @@ class RescuePriorityQuery
         $areaVulnerability = HouseholdMember::query()->withoutGlobalScopes()->from('household_members as area_member')
             ->join('households as member_household', 'member_household.household_id', '=', 'area_member.household_id')
             ->join('addresses as member_address', 'member_address.address_id', '=', 'member_household.address_id')
+            ->leftJoin('sitios as member_sitio', 'member_sitio.sitio_id', '=', 'member_address.sitio_id')
             ->leftJoin('member_vulnerable_groups as member_group', 'member_group.member_id', '=', 'area_member.member_id')
             ->whereNull('area_member.deleted_at')->whereNull('member_household.deleted_at')
             ->whereIn('member_address.purok_id', HouseholdEligibilityQuery::puroks($barangayId))
-            ->groupBy('member_address.purok_sitio')
-            ->selectRaw('member_address.purok_sitio as area_name, COUNT(DISTINCT area_member.member_id) as total_members')
+            ->groupBy('member_sitio.sitio_name')
+            ->selectRaw('member_sitio.sitio_name as area_name, COUNT(DISTINCT area_member.member_id) as total_members')
             ->selectRaw("COUNT(DISTINCT CASE WHEN area_member.is_pwd = 1 OR area_member.is_senior = 1 OR area_member.is_pregnant = 1 OR member_group.member_id IS NOT NULL{$minorPredicate} THEN area_member.member_id END) as total_vulnerable_members");
         if ($hasMemberStatuses) {
             $areaVulnerability
@@ -97,15 +99,16 @@ class RescuePriorityQuery
 
         $base = Household::query()->from('households as h')
             ->leftJoin('addresses as a', 'a.address_id', '=', 'h.address_id')
+            ->leftJoin('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
             ->leftJoin('household_disasters as hd', fn ($join) => $join
                 ->on('hd.household_id', '=', 'h.household_id')->where('hd.disaster_id', $eventId))
             ->leftJoin('household_statuses as hs', 'hs.status_id', '=', 'hd.current_status_id')
-            ->leftJoinSub($areaImpact, 'area_impact', fn ($join) => $join->on('area_impact.area_name', '=', 'a.purok_sitio'))
-            ->leftJoinSub($areaVulnerability, 'area_vulnerability', fn ($join) => $join->on('area_vulnerability.area_name', '=', 'a.purok_sitio'))
+            ->leftJoinSub($areaImpact, 'area_impact', fn ($join) => $join->on('area_impact.area_name', '=', 's.sitio_name'))
+            ->leftJoinSub($areaVulnerability, 'area_vulnerability', fn ($join) => $join->on('area_vulnerability.area_name', '=', 's.sitio_name'))
             ->leftJoinSub($memberReports, 'member_reports', fn ($join) => $join->on('member_reports.household_id', '=', 'h.household_id'))
             ->whereNull('h.deleted_at')
             ->whereIn('a.purok_id', HouseholdEligibilityQuery::puroks($barangayId))
-            ->select(['h.household_id', 'h.household_code', 'h.household_name', 'a.purok_id', 'a.purok_sitio as area_name',
+            ->select(['h.household_id', DB::raw('h.household_id as household_code'), 'h.household_name', 'a.purok_id', 's.sitio_name as area_name',
                 'hs.status_key', 'hd.last_reported_at'])
             ->selectRaw("CASE WHEN hd.needs_dispatch = 1 OR hs.status_key IN ('unsafe', 'needs_help') THEN 1 ELSE 0 END as urgent_tier")
             ->selectRaw('COALESCE(area_impact.impacted_households, 0) as impacted_households, COALESCE(area_impact.total_households, 0) as area_households')

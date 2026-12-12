@@ -19,12 +19,14 @@ class HouseholdSmsStatusWorkflow
             }
         }
 
-        if (! Schema::hasColumn('households', 'household_code') || ! Schema::hasColumn('households', 'contact_number')) {
+        if (! Schema::hasColumn('households', 'contact_number')) {
             return ['ok' => false, 'reason' => 'household_sms_contact_not_configured'];
         }
 
-        $household = DB::table('households')->where('household_code', trim($householdCode))
-            ->whereNotNull('contact_number')->first(['household_id', 'contact_number']);
+        $household = DB::table('households')
+            ->where('household_id', trim($householdCode))
+            ->whereNotNull('contact_number')
+            ->first(['household_id', 'contact_number']);
         if (! $household) {
             return ['ok' => false, 'reason' => 'household_not_found'];
         }

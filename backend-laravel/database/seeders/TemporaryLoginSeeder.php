@@ -43,7 +43,6 @@ class TemporaryLoginSeeder extends Seeder
         if (! DB::table('households')->where('household_id', 'HH-2024035501')->exists()) {
             DB::table('households')->insert([
                 'household_id' => 'HH-2024035501',
-                'household_code' => 'HH-2024035501',
                 'household_name' => 'Temporary Household Account',
                 'contact_number' => '09170000001',
                 'emergency_contact' => '09170000002',
@@ -74,7 +73,6 @@ class TemporaryLoginSeeder extends Seeder
                 'user_id' => 'USR-RESCUER-BDRRM-SAR-001',
                 'first_name' => 'Temporary Rescuer',
                 'last_name' => 'User',
-                'name' => 'Temporary Rescuer User',
                 'username' => 'temporary.rescuer.user',
                 'email' => 'rescuer.temp@resqperation.local',
                 'password' => $password,

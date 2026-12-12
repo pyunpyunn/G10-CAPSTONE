@@ -6,6 +6,7 @@ use App\Http\Requests\LoginRequest;
 use App\Http\Requests\MobileLoginRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Models\UserSecurityQuestion;
 use App\Models\Responder;
 use App\Models\Household;
 use App\Queries\AuthAccountQuery;
@@ -175,7 +176,7 @@ class AuthService
 
     public function me(Request $request): UserResource
     {
-        $user = $request->user()->refresh()->load('role');
+        $user = $request->user()->refresh()->load('role.permissions');
         if ($user->roleKey() === 'household_resident') app(\App\Services\Mobile\HouseholdAccessService::class)->confirm($user);
         return new UserResource($user);
     }
@@ -188,13 +189,16 @@ class AuthService
 
     public function recoveryQuestions(Request $request): JsonResponse
     {
-        if (! $this->hasRecoveryColumns()) {
+        if (! $this->hasRecoveryStorage()) {
             return response()->json(['message' => 'Account recovery is not configured yet. Run the latest database migration.'], 503);
         }
 
         if ($request->user()) {
             $user = $request->user();
-            return response()->json(['data' => ['questions' => self::RECOVERY_QUESTIONS, 'configured' => filled($user->security_question_1) && filled($user->security_question_2)]]);
+            $saved = $this->savedRecoveryQuestions($user);
+            $configured = isset($saved[1], $saved[2]);
+
+            return response()->json(['data' => ['questions' => self::RECOVERY_QUESTIONS, 'configured' => $configured]]);
         }
 
         $validated = $request->validate(['login' => ['required', 'string', 'max:255']]);
@@ -204,19 +208,21 @@ class AuthService
             return response()->json(['message' => 'The account ID could not be found.'], 404);
         }
 
-        $configured = filled($user->security_question_1) && filled($user->security_question_2);
+        $saved = $this->savedRecoveryQuestions($user);
+        $configured = isset($saved[1], $saved[2]);
+
         return response()->json(['data' => [
             'configured' => $configured,
             'questions' => $configured ? [
-                'first' => self::RECOVERY_QUESTIONS[$user->security_question_1] ?? null,
-                'second' => self::RECOVERY_QUESTIONS[$user->security_question_2] ?? null,
+                'first' => self::RECOVERY_QUESTIONS[$saved[1]] ?? null,
+                'second' => self::RECOVERY_QUESTIONS[$saved[2]] ?? null,
             ] : self::RECOVERY_QUESTIONS,
         ]]);
     }
 
     public function saveRecoveryQuestions(Request $request): JsonResponse
     {
-        if (! $this->hasRecoveryColumns()) {
+        if (! $this->hasRecoveryStorage()) {
             return response()->json(['message' => 'Account recovery is not configured yet. Run the latest database migration.'], 503);
         }
 
@@ -233,7 +239,7 @@ class AuthService
             return response()->json(['message' => 'Current password is incorrect.'], 422);
         }
 
-        if (filled($user->security_question_1) || filled($user->security_question_2)) {
+        if ($user->securityQuestions()->exists()) {
             return response()->json(['message' => 'Your recovery questions are already configured and cannot be changed here.'], 409);
         }
 
@@ -583,12 +589,21 @@ class AuthService
         return str_repeat('*', max(0, strlen($digits) - 2)).substr($digits, -2);
     }
 
-    private function hasRecoveryColumns(): bool
+    private function hasRecoveryStorage(): bool
     {
-        foreach (['security_question_1', 'security_question_2', 'security_answer_1', 'security_answer_2'] as $column) {
-            if (! Schema::hasColumn('users', $column)) return false;
-        }
-        return true;
+        return Schema::hasTable('user_security_questions');
+    }
+
+    /**
+     * @return array<int, string> Map of position (1, 2, ...) => question_key
+     */
+    private function savedRecoveryQuestions(User $user): array
+    {
+        return UserSecurityQuestion::query()
+            ->where('user_id', $user->user_id)
+            ->orderBy('position')
+            ->pluck('question_key', 'position')
+            ->all();
     }
 
     private function normalizeAnswer(string $answer): string
@@ -598,13 +613,27 @@ class AuthService
 
     private function storeRecoveryQuestions(User $user, array $values): void
     {
-        User::query()->whereKey($user->user_id)->update([
-            'security_question_1' => $values['question_1'],
-            'security_answer_1' => Hash::make($this->normalizeAnswer($values['answer_1'])),
-            'security_question_2' => $values['question_2'],
-            'security_answer_2' => Hash::make($this->normalizeAnswer($values['answer_2'])),
-            'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($user, $values): void {
+            $now = now();
+            UserSecurityQuestion::query()->insert([
+                [
+                    'user_id' => $user->user_id,
+                    'position' => 1,
+                    'question_key' => $values['question_1'],
+                    'answer_hash' => Hash::make($this->normalizeAnswer($values['answer_1'])),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ],
+                [
+                    'user_id' => $user->user_id,
+                    'position' => 2,
+                    'question_key' => $values['question_2'],
+                    'answer_hash' => Hash::make($this->normalizeAnswer($values['answer_2'])),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ],
+            ]);
+        });
     }
 
     private function isHouseholdAccountReady(User $user): bool

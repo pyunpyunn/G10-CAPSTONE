@@ -246,16 +246,18 @@ class DashboardQuery
             ->pluck('total', 'validation_status');
 
         $latest = ResourceRequest::query()
-            ->orderByDesc('created_at')
+            ->from('resource_requests as rr')
+            ->leftJoin('resource_request_types as rrt', 'rrt.type_id', '=', 'rr.resource_type_id')
+            ->orderByDesc('rr.created_at')
             ->limit(4)
             ->get([
-                'request_id',
-                'requested_by',
-                'resource_type',
-                'item_name',
-                'quantity',
-                'unit',
-                'validation_status',
+                'rr.request_id',
+                'rr.requested_by',
+                DB::raw('COALESCE(rrt.type_label, rr.item_name) as resource_type'),
+                'rr.item_name',
+                'rr.quantity',
+                'rr.unit',
+                'rr.validation_status',
             ])
             ->map(fn (object $request): array => [
                 'request_id' => $request->request_id,
@@ -286,13 +288,10 @@ class DashboardQuery
             ];
         }
 
-        $evacuationSites = EvacuationCenter::query()
-            ->whereNull('deleted_at')
-            ->where(function ($query) use ($eventId): void {
-                $query->where('current_event_id', $eventId)
-                    ->orWhereNull('current_event_id');
-            })
-            ->count();
+        $evacuationSitesQuery = EvacuationCenter::query()
+            ->whereNull('deleted_at');
+        EvacuationCenter::applyEventOrAvailableFilter($evacuationSitesQuery, $eventId, 'evacuation_centers.evacuation_center_id');
+        $evacuationSites = $evacuationSitesQuery->count();
 
         return [
             'evacuation_sites' => $evacuationSites,

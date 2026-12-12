@@ -100,23 +100,34 @@ class MappingQuery
         }
 
         $query = EvacuationCenter::query()
-            ->whereNotNull('latitude')
-            ->whereNotNull('longitude');
+            ->from('evacuation_centers as ec')
+            ->whereNotNull('ec.latitude')
+            ->whereNotNull('ec.longitude');
 
         if ($this->hasColumn('evacuation_centers', 'deleted_at')) {
-            $query->whereNull('deleted_at');
+            $query->whereNull('ec.deleted_at');
         }
 
-        if ($this->hasColumn('evacuation_centers', 'current_event_id') && $eventId) {
-            $query->where(function ($where) use ($eventId): void {
-                $where->where('current_event_id', $eventId)
-                    ->orWhereNull('current_event_id');
-            });
+        EvacuationCenter::applyEventOrAvailableFilter($query, $eventId, 'ec.evacuation_center_id');
+
+        $columns = $this->evacuationSelectColumns();
+        if ($activeEvents = EvacuationCenter::activeEventSubquery()) {
+            $query->leftJoinSub($activeEvents, 'ec_active_event', 'ec_active_event.evacuation_center_id', '=', 'ec.evacuation_center_id');
+            $columns[] = 'ec_active_event.event_id as current_event_id';
+        } else {
+            $columns[] = DB::raw('NULL as current_event_id');
+        }
+
+        if ($occupancies = EvacuationCenter::occupancySubquery()) {
+            $query->leftJoinSub($occupancies, 'ec_occ', 'ec_occ.center_id', '=', 'ec.evacuation_center_id');
+            $columns[] = DB::raw('COALESCE(ec_occ.current_occupancy, 0) as current_occupancy');
+        } else {
+            $columns[] = DB::raw('0 as current_occupancy');
         }
 
         return $query
-            ->select($this->evacuationSelectColumns())
-            ->orderBy('name')
+            ->select($columns)
+            ->orderBy('ec.name')
             ->limit(100)
             ->get()
             ->map(fn (object $site, int $index): array => $this->presenter->formatEvacuationSite($site, $index))
@@ -273,12 +284,7 @@ class MappingQuery
             $query->whereNull('deleted_at');
         }
 
-        if ($this->hasColumn('evacuation_centers', 'current_event_id')) {
-            $query->where(function ($where) use ($eventId): void {
-                $where->where('current_event_id', $eventId)
-                    ->orWhereNull('current_event_id');
-            });
-        }
+        EvacuationCenter::applyEventOrAvailableFilter($query, $eventId, 'evacuation_centers.evacuation_center_id');
 
         return $query->count();
     }
@@ -361,7 +367,7 @@ class MappingQuery
             'gl.latitude',
             'gl.longitude',
             'gl.updated_at',
-            'h.household_code',
+            DB::raw('h.household_id as household_code'),
             'h.household_name',
             'a.purok_id',
             'p.sitio_id',
@@ -387,18 +393,17 @@ class MappingQuery
     public function evacuationSelectColumns(): array
     {
         $columns = [
-            'evacuation_center_id',
-            'name',
-            'latitude',
-            'longitude',
-            'capacity',
-            'osm_address',
-            'current_event_id',
+            'ec.evacuation_center_id',
+            'ec.name',
+            'ec.latitude',
+            'ec.longitude',
+            'ec.capacity',
+            'ec.osm_address',
         ];
 
-        foreach (['center_type', 'status', 'current_occupancy', 'contact_person', 'contact_number', 'notes', 'updated_at'] as $column) {
+        foreach (['status', 'updated_at'] as $column) {
             if ($this->hasColumn('evacuation_centers', $column)) {
-                $columns[] = $column;
+                $columns[] = 'ec.'.$column;
             }
         }
 

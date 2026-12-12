@@ -72,7 +72,10 @@ class HouseholdMobileReadQuery
                 ->where('h.household_id', $householdId)->value('a.barangay_id');
             if ($barangayId) $record->barangay_name = DB::table('barangays')->where('barangay_id', $barangayId)->value('barangay_name') ?: $record->barangay_name;
         }
-        if ($record) $record->full_address = app(HouseholdAddressQuery::class)->forHouseholds([$householdId])->get($householdId);
+        if ($record) {
+            $record->purok_sitio = $record->purok_sitio ?: $record->sitio_name;
+            $record->full_address = app(HouseholdAddressQuery::class)->forHouseholds([$householdId])->get($householdId);
+        }
         return $record;
     }
 
@@ -284,34 +287,34 @@ class HouseholdMobileReadQuery
             return [];
         }
 
-        $query = DB::table('evacuation_centers')
-            ->whereNotNull('latitude')
-            ->whereNotNull('longitude');
+        $query = DB::table('evacuation_centers as ec')
+            ->whereNotNull('ec.latitude')
+            ->whereNotNull('ec.longitude');
 
         if (Schema::hasColumn('evacuation_centers', 'deleted_at')) {
-            $query->whereNull('deleted_at');
+            $query->whereNull('ec.deleted_at');
         }
 
-        if (Schema::hasColumn('evacuation_centers', 'current_event_id') && $eventId) {
-            $query->where(function ($eventQuery) use ($eventId): void {
-                $eventQuery
-                    ->whereNull('current_event_id')
-                    ->orWhere('current_event_id', $eventId);
-            });
-        }
+        \App\Models\EvacuationCenter::applyEventOrAvailableFilter($query, $eventId, 'ec.evacuation_center_id');
 
         $columns = [
-            $this->optionalColumnSelect('evacuation_centers', 'evacuation_center_id', 'evacuation_center_id'),
-            $this->optionalColumnSelect('evacuation_centers', 'name', 'name'),
-            $this->optionalColumnSelect('evacuation_centers', 'latitude', 'latitude'),
-            $this->optionalColumnSelect('evacuation_centers', 'longitude', 'longitude'),
-            $this->optionalColumnSelect('evacuation_centers', 'capacity', 'capacity'),
-            $this->optionalColumnSelect('evacuation_centers', 'current_occupancy', 'current_occupancy'),
-            $this->optionalColumnSelect('evacuation_centers', 'status', 'status'),
-            $this->optionalColumnSelect('evacuation_centers', 'center_type', 'center_type'),
-            $this->optionalColumnSelect('evacuation_centers', 'osm_address', 'osm_address'),
-            $this->optionalColumnSelect('evacuation_centers', 'contact_number', 'contact_number'),
+            $this->optionalColumnSelect('evacuation_centers', 'evacuation_center_id', 'evacuation_center_id', 'ec'),
+            $this->optionalColumnSelect('evacuation_centers', 'name', 'name', 'ec'),
+            $this->optionalColumnSelect('evacuation_centers', 'latitude', 'latitude', 'ec'),
+            $this->optionalColumnSelect('evacuation_centers', 'longitude', 'longitude', 'ec'),
+            $this->optionalColumnSelect('evacuation_centers', 'capacity', 'capacity', 'ec'),
+            $this->optionalColumnSelect('evacuation_centers', 'status', 'status', 'ec'),
+            $this->optionalColumnSelect('evacuation_centers', 'osm_address', 'osm_address', 'ec'),
+            DB::raw('NULL as center_type'),
+            DB::raw('NULL as contact_number'),
         ];
+
+        if ($occupancies = \App\Models\EvacuationCenter::occupancySubquery()) {
+            $query->leftJoinSub($occupancies, 'ec_occ', 'ec_occ.center_id', '=', 'ec.evacuation_center_id');
+            $columns[] = DB::raw('COALESCE(ec_occ.current_occupancy, 0) as current_occupancy');
+        } else {
+            $columns[] = DB::raw('0 as current_occupancy');
+        }
 
         $centers = $query
             ->get($columns)
@@ -365,11 +368,12 @@ class HouseholdMobileReadQuery
 
         $householdPurok = null;
         if ($householdId && Schema::hasTable('households') && Schema::hasTable('addresses')
-            && Schema::hasColumn('households', 'address_id') && Schema::hasColumn('addresses', 'purok_sitio')) {
+            && Schema::hasColumn('households', 'address_id') && Schema::hasTable('sitios')) {
             $householdPurok = DB::table('households as h')
                 ->leftJoin('addresses as a', 'a.address_id', '=', 'h.address_id')
+                ->leftJoin('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
                 ->where('h.household_id', $householdId)
-                ->value('a.purok_sitio');
+                ->value('s.sitio_name');
         }
 
         $columns = ['broadcast_id', 'broadcast_title', 'message', 'scope_type', 'sent_at', 'created_at'];
@@ -438,27 +442,36 @@ class HouseholdMobileReadQuery
         }
 
         $memberColumns = [
-            $this->firstExistingColumnSelect('household_members', ['member_id', 'id'], 'member_id'),
-            $this->firstExistingColumnSelect('household_members', ['name', 'full_name'], 'name'),
-            $this->optionalColumnSelect('household_members', 'first_name', 'first_name'),
-            $this->optionalColumnSelect('household_members', 'middle_name', 'middle_name'),
-            $this->optionalColumnSelect('household_members', 'last_name', 'last_name'),
-            $this->firstExistingColumnSelect('household_members', ['relation', 'relationship'], 'relation'),
-            $this->optionalColumnSelect('household_members', 'relationship_id', 'relationship_id'),
-            $this->optionalColumnSelect('household_members', 'age', 'age'),
-            $this->optionalColumnSelect('household_members', 'birth_date', 'birth_date'),
-            $this->firstExistingColumnSelect('household_members', ['gender', 'sex'], 'gender'),
-            $this->optionalColumnSelect('household_members', 'special_needs', 'special_needs'),
+            $this->firstExistingColumnSelect('household_members', ['member_id', 'id'], 'member_id', 'hm'),
+            $this->firstExistingColumnSelect('household_members', ['name', 'full_name'], 'name', 'hm'),
+            $this->optionalColumnSelect('household_members', 'first_name', 'first_name', 'hm'),
+            $this->optionalColumnSelect('household_members', 'middle_name', 'middle_name', 'hm'),
+            $this->optionalColumnSelect('household_members', 'last_name', 'last_name', 'hm'),
+            $this->firstExistingColumnSelect('household_members', ['relation', 'relationship'], 'relation', 'hm'),
+            $this->optionalColumnSelect('household_members', 'relationship_id', 'relationship_id', 'hm'),
+            $this->optionalColumnSelect('household_members', 'age', 'age', 'hm'),
+            $this->optionalColumnSelect('household_members', 'birth_date', 'birth_date', 'hm'),
+            $this->firstExistingColumnSelect('household_members', ['gender', 'sex'], 'gender', 'hm'),
+            $this->optionalColumnSelect('household_members', 'special_needs', 'special_needs', 'hm'),
         ];
 
-        $membersQuery = DB::table('household_members')
-            ->where('household_id', $householdId)
-            ->when(Schema::hasColumn('household_members', 'deleted_at'), fn ($query) => $query->whereNull('deleted_at'));
+        $membersQuery = DB::table('household_members as hm')
+            ->where('hm.household_id', $householdId)
+            ->when(Schema::hasColumn('household_members', 'deleted_at'), fn ($query) => $query->whereNull('hm.deleted_at'));
+
+        if (Schema::hasTable('relationships') && Schema::hasColumn('household_members', 'relationship_id')) {
+            $membersQuery->leftJoin('relationships as rel', 'rel.relationship_id', '=', 'hm.relationship_id');
+            $memberColumns[] = 'rel.relationship_label as relationship_title';
+        }
+        if (Schema::hasTable('genders') && Schema::hasColumn('household_members', 'gender_id')) {
+            $membersQuery->leftJoin('genders as g', 'g.gender_id', '=', 'hm.gender_id');
+            $memberColumns[] = 'g.gender_label as gender_title';
+        }
 
         if (Schema::hasColumn('household_members', 'name')) {
-            $membersQuery->orderBy('name');
-        } elseif (Schema::hasColumn('household_members', 'full_name')) {
-            $membersQuery->orderBy('full_name');
+            $membersQuery->orderBy('hm.name');
+        } elseif (Schema::hasColumn('household_members', 'first_name')) {
+            $membersQuery->orderBy('hm.first_name')->orderBy('hm.last_name');
         }
 
         $memberRows = $membersQuery->get($memberColumns);
@@ -473,11 +486,11 @@ class HouseholdMobileReadQuery
                     'first_name' => $member->first_name ?? null,
                     'middle_name' => $member->middle_name ?? null,
                     'last_name' => $member->last_name ?? null,
-                    'relationship' => $member->relation ?: 'Member',
+                    'relationship' => ($member->relationship_title ?? null) ?: ($member->relation ?: 'Member'),
                     'relationship_id' => $member->relationship_id ?? null,
                     'age' => $member->age ?? null,
                     'birth_date' => $member->birth_date ?? null,
-                    'gender' => $member->gender ?? null,
+                    'gender' => ($member->gender_title ?? null) ?: ($member->gender ?? null),
                     'special_needs' => $member->special_needs ?? null,
                     'device' => $device ?: null,
                     'current_status' => $memberStatus,
@@ -700,7 +713,7 @@ class HouseholdMobileReadQuery
                 'th.member_relationships',
                 'th.created_at',
                 'h.household_name',
-                'h.household_code',
+                DB::raw('h.household_id as household_code'),
             ])
             ->map(function (object $row) use ($activeEvent): array {
                 $trustedHouseholdId = (string) $row->trusted_household_id;
@@ -743,7 +756,7 @@ class HouseholdMobileReadQuery
                 'th.member_relationships',
                 'th.created_at',
                 'h.household_name',
-                'h.household_code',
+                DB::raw('h.household_id as household_code'),
             ])
             ->map(fn (object $row): array => [
                 'connection_id' => $row->connection_id,
@@ -775,8 +788,11 @@ class HouseholdMobileReadQuery
         if ($eventId && Schema::hasTable('disaster_broadcasts')) {
             $purok = null;
             if ($householdId && Schema::hasTable('households') && Schema::hasTable('addresses') && Schema::hasColumn('households', 'address_id')) {
-                $purok = DB::table('households as h')->join('addresses as a', 'a.address_id', '=', 'h.address_id')
-                    ->where('h.household_id', $householdId)->value('a.purok_sitio');
+                $purok = DB::table('households as h')
+                    ->join('addresses as a', 'a.address_id', '=', 'h.address_id')
+                    ->leftJoin('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
+                    ->where('h.household_id', $householdId)
+                    ->value('s.sitio_name');
             }
             foreach (DB::table('disaster_broadcasts')->where('disaster_id', $eventId)->orderByDesc('broadcast_id')->get() as $broadcast) {
                 $metadata = json_decode($broadcast->allowed_statuses ?? '', true);

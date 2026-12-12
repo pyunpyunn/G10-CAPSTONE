@@ -76,7 +76,7 @@ export default function ResourceValidationModal({
     || 'Resource'
   const savedResourceType = resourceTypes.find((t) => String(t.type_id) === String(form.resource_type_id))
   const savedResourceTypeLabel = savedResourceType
-    ? (savedResourceType.type_label || savedResourceType.item_name || savedResourceType.resource_type || `Type ${savedResourceType.type_id}`)
+    ? (savedResourceType.type_label || `Type ${savedResourceType.type_id}`)
     : null
   const urgencyObj = urgencyOptions.find((u) => String(u.urgency_id) === String(form.urgency_id))
   const urgencyLabel = urgencyObj?.label || requestRecord?.urgency?.label || 'Medium'
@@ -312,10 +312,8 @@ export default function ResourceValidationModal({
                         resource_type_id: event.target.value,
                         ...(selectedType ? {
                           request_category: String(selectedType.category || current.request_category).trim().toLowerCase().replace(/[ -]/g, '_'),
-                          resource_type: selectedType.resource_type || current.resource_type,
-                          item_name: selectedType.item_name || current.item_name,
-                          quantity: selectedType.quantity || current.quantity,
-                          unit: selectedType.unit || current.unit,
+                          resource_type: selectedType.type_label || current.resource_type,
+                          unit: current.unit || (String(selectedType.category || '').trim().toLowerCase() === 'personnel' ? 'personnel' : 'units'),
                         } : {}),
                       }))
                     }}
@@ -323,7 +321,7 @@ export default function ResourceValidationModal({
                     <option value="">Select a saved resource type (optional)</option>
                     {resourceTypes.map((type) => (
                       <option value={type.type_id} key={type.type_id}>
-                        {type.type_label || type.item_name || type.resource_type || `Type ${type.type_id}`}
+                        {type.type_label || `Type ${type.type_id}`}
                       </option>
                     ))}
                   </select>

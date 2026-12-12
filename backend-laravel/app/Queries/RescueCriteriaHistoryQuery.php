@@ -39,10 +39,11 @@ class RescueCriteriaHistoryQuery
             : null;
         $barangayId = $this->barangay->current()['barangay_id'] ?? null;
         $households = DB::table('households as h')->join('addresses as a', 'a.address_id', '=', 'h.address_id')
+            ->leftJoin('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
             ->whereIn('a.purok_id', HouseholdEligibilityQuery::puroks($barangayId))
             ->where(fn ($q) => $q->whereNull('h.created_at')->orWhere('h.created_at', '<=', $startedAt))
             ->where(fn ($q) => $q->whereNull('h.deleted_at')->orWhere('h.deleted_at', '>', $startedAt))
-            ->select('h.household_id', 'a.purok_sitio')
+            ->select('h.household_id', 's.sitio_name as purok_sitio')
             ->selectRaw($this->priorities->contactMissingExpression().' as contact_missing')->get();
         $ids = $households->pluck('household_id')->all();
         // Rebase once when upgrading from the previous phone/device definition.
@@ -196,10 +197,11 @@ class RescueCriteriaHistoryQuery
             $labels[mb_strtolower(trim($label))] = [$purok->sitio_id, $purok->purok_id];
         }
         $households = DB::table('households as h')->join('addresses as a', 'a.address_id', '=', 'h.address_id')
+            ->leftJoin('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
             ->whereIn('a.purok_id', HouseholdEligibilityQuery::puroks($barangayId))
             ->where(fn ($q) => $q->whereNull('h.created_at')->orWhere('h.created_at', '<=', $until))
             ->where(fn ($q) => $q->whereNull('h.deleted_at')->orWhere('h.deleted_at', '>', $startedAt))
-            ->select('h.household_id', 'h.created_at', 'h.deleted_at', 'a.sitio_id', 'a.purok_id', 'a.purok_sitio')
+            ->select('h.household_id', 'h.created_at', 'h.deleted_at', 'a.sitio_id', 'a.purok_id', 's.sitio_name as purok_sitio')
             ->selectRaw($this->priorities->contactMissingExpression().' as contact_missing')->get();
         $householdStates = [];
         foreach ($households as $h) {

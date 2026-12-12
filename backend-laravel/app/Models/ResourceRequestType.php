@@ -21,21 +21,7 @@ class ResourceRequestType extends Model
         'type_key',
         'type_label',
         'category',
-        'resource_type',
-        'item_name',
-        'quantity',
-        'unit',
-        'storage_depot',
-        'exp_date',
     ];
-
-    protected function casts(): array
-    {
-        return [
-            'quantity' => 'integer',
-            'exp_date' => 'date',
-        ];
-    }
 
     public function requests(): HasMany
     {

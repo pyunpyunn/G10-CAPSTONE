@@ -80,7 +80,7 @@ class DisasterBroadcastRequestValidator
             if (! Schema::hasTable('households')
                 || ! Schema::hasColumn('households', 'address_id')
                 || ! Schema::hasTable('addresses')
-                || ! Schema::hasColumn('addresses', 'purok_sitio')) {
+                || ! Schema::hasTable('sitios')) {
                 throw ValidationException::withMessages([
                     'direct_puroks' => ['Household purok locations are unavailable. Select Barangay-wide or contact the system administrator.'],
                 ]);
@@ -92,9 +92,10 @@ class DisasterBroadcastRequestValidator
                 ->values();
             $knownNameQuery = DB::table('households as h')
                 ->join('addresses as a', 'a.address_id', '=', 'h.address_id')
-                ->whereIn('a.purok_sitio', $selectedNames)
-                ->whereNotNull('a.purok_sitio')
-                ->where('a.purok_sitio', '<>', '');
+                ->join('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
+                ->whereIn('s.sitio_name', $selectedNames)
+                ->whereNotNull('s.sitio_name')
+                ->where('s.sitio_name', '<>', '');
 
             if (Schema::hasColumn('households', 'deleted_at')) {
                 $knownNameQuery->whereNull('h.deleted_at');
@@ -104,7 +105,7 @@ class DisasterBroadcastRequestValidator
                 $knownNameQuery->whereNull('a.deleted_at');
             }
 
-            $knownNames = $knownNameQuery->distinct()->pluck('a.purok_sitio');
+            $knownNames = $knownNameQuery->distinct()->pluck('s.sitio_name');
 
             if ($knownNames->count() !== $selectedNames->count()) {
                 throw ValidationException::withMessages([

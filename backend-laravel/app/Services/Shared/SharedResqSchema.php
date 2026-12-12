@@ -46,7 +46,7 @@ class SharedResqSchema
         }
         foreach ([
             ['password_reset_requests', 'resq_otp_subject_unique', ['otp_subject_key'], true],
-            ['notifications', 'resq_advisory_fingerprint_unique', ['advisory_fingerprint'], true],
+            ['official_advisories', 'uk_official_advisories_fingerprint', ['fingerprint'], true],
             ['notifications', 'resq_notification_source_unique', ['source_key'], true],
             ['device_tokens', 'resq_device_uuid_lookup', ['device_uuid'], false],
             ['device_tokens', 'resq_household_device_lookup', ['household_id', 'device_uuid'], false],

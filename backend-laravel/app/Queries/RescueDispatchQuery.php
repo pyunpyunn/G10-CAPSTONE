@@ -213,10 +213,11 @@ class RescueDispatchQuery
             ->whereIn('a.purok_id', HouseholdEligibilityQuery::puroks($barangayId))
             ->when(Schema::hasColumn('households', 'deleted_at'), fn ($q) => $q->whereNull('h.deleted_at'))
             ->whereNotNull('h.household_id')
-            ->select(['h.household_id', 'h.household_code', 'h.household_name', 'h.member_count',
+            ->select(['h.household_id', DB::raw('h.household_id as household_code'), 'h.household_name',
+                DB::raw('(SELECT COUNT(*) FROM household_members hm WHERE hm.household_id = h.household_id AND hm.deleted_at IS NULL) as member_count'),
                 DB::raw('COALESCE(p.sitio_id, a.sitio_id) as sitio_id'), 'a.purok_id',
-                'a.full_address', 'a.house_number',
-                DB::raw("COALESCE({$areaLabel}, s.sitio_name, NULLIF(a.purok_sitio, ''), 'Unassigned') as area_name"),
+                DB::raw("NULLIF(TRIM(CONCAT_WS(', ', NULLIF(a.house_number, ''), NULLIF(a.street, ''), NULLIF(s.sitio_name, ''))), '') as full_address"), 'a.house_number',
+                DB::raw("COALESCE({$areaLabel}, s.sitio_name, 'Unassigned') as area_name"),
                 DB::raw("(SELECT gl.location_label FROM geotagged_locations gl WHERE gl.household_id=h.household_id AND gl.location_label IS NOT NULL ORDER BY COALESCE(gl.updated_at,gl.created_at) DESC LIMIT 1) as geotag_label"),
                 'hs.status_key', 'hs.status_label', 'hd.needs_dispatch', 'hd.priority_level', 'hd.last_battery_level', 'hd.last_reported_at',
                 DB::raw('EXISTS (SELECT 1 FROM geotagged_locations gl WHERE gl.household_id=h.household_id AND gl.latitude IS NOT NULL AND gl.longitude IS NOT NULL) as has_geotag')])->get();

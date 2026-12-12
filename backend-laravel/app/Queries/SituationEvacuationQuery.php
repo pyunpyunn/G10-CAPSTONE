@@ -36,12 +36,25 @@ class SituationEvacuationQuery
         $siteIds = $members->pluck('evacuation_center_id')->merge($fallback->keys()->map(fn ($id) => $records->get($id)?->center_id))->filter()->unique();
         $sites = collect();
         if (Schema::hasTable('evacuation_centers')) {
-            $q = DB::table('evacuation_centers')->where(function ($q) use ($eventId, $siteIds) {
-                $q->whereIn('evacuation_center_id', $siteIds);
-                if (Schema::hasColumn('evacuation_centers', 'current_event_id')) $q->orWhere('current_event_id', $eventId);
+            $q = DB::table('evacuation_centers as ec')->where(function ($q) use ($eventId, $siteIds) {
+                $q->whereIn('ec.evacuation_center_id', $siteIds);
+                if (Schema::hasTable('event_center_history')) {
+                    $q->orWhereExists(function ($sub) use ($eventId): void {
+                        $sub->selectRaw('1')
+                            ->from('event_center_history as ech')
+                            ->whereColumn('ech.evacuation_center_id', 'ec.evacuation_center_id')
+                            ->where('ech.event_id', $eventId);
+                    });
+                }
             });
-            if (Schema::hasColumn('evacuation_centers', 'deleted_at')) $q->whereNull('deleted_at');
-            $sites = $q->orderBy('name')->get()->keyBy('evacuation_center_id');
+            if (Schema::hasColumn('evacuation_centers', 'deleted_at')) $q->whereNull('ec.deleted_at');
+            if ($occupancies = \App\Models\EvacuationCenter::occupancySubquery()) {
+                $q->leftJoinSub($occupancies, 'ec_occ', 'ec_occ.center_id', '=', 'ec.evacuation_center_id')
+                    ->select(['ec.*', DB::raw('COALESCE(ec_occ.current_occupancy, 0) as current_occupancy')]);
+            } else {
+                $q->select(['ec.*', DB::raw('0 as current_occupancy')]);
+            }
+            $sites = $q->orderBy('ec.name')->get()->keyBy('evacuation_center_id');
         }
         $memberRows = $members->map(function ($m) use ($households, $sites): array {
             $h = $households->get($m->household_id); $age = null;

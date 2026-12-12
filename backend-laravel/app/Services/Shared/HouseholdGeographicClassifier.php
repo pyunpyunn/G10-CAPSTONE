@@ -108,16 +108,13 @@ class HouseholdGeographicClassifier
         $changes = ['purok_id' => $result['purok_id'] ?? null, 'sitio_id' => $result['sitio_id'] ?? null];
         if ($result['status'] === 'matched') {
             $changes['barangay_id'] = $result['barangay_id'];
-            $changes['purok_sitio'] = $result['purok_name'].', '.$result['sitio_name'];
-        } else {
-            $changes['purok_sitio'] = null;
         }
         $this->persistHouseholdAddress($household, $changes);
     }
 
     private function saveConfirmedSitio(object $household, int $sitioId, string $sitioName, int $barangayId): void
     {
-        $changes = ['sitio_id' => $sitioId, 'barangay_id' => $barangayId, 'purok_sitio' => $sitioName, 'purok_id' => null];
+        $changes = ['sitio_id' => $sitioId, 'barangay_id' => $barangayId, 'purok_id' => null];
         $this->persistHouseholdAddress($household, $changes);
     }
 

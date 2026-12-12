@@ -25,10 +25,12 @@ class ArchiveEventDetailQuery
             ->selectRaw('disaster_id, count(*) as total')->groupBy('disaster_id')->pluck('total', 'disaster_id');
         $categoryCounts = $this->categoryCounts($eventIds);
         $puroks = DB::table('household_disasters as hd')->join('households as h', 'h.household_id', '=', 'hd.household_id')
-            ->leftJoin('addresses as a', 'a.address_id', '=', 'h.address_id')->whereIn('hd.disaster_id', $eventIds)
-            ->whereNotNull('a.purok_sitio')->where('a.purok_sitio', '<>', '')
-            ->distinct()->orderBy('hd.disaster_id')->orderBy('a.purok_sitio')
-            ->get(['hd.disaster_id', 'a.purok_sitio'])->groupBy('disaster_id');
+            ->leftJoin('addresses as a', 'a.address_id', '=', 'h.address_id')
+            ->leftJoin('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
+            ->whereIn('hd.disaster_id', $eventIds)
+            ->whereNotNull('s.sitio_name')->where('s.sitio_name', '<>', '')
+            ->distinct()->orderBy('hd.disaster_id')->orderBy('s.sitio_name')
+            ->get(['hd.disaster_id', 's.sitio_name as purok_sitio'])->groupBy('disaster_id');
         $archives = DB::table('incident_archives as ia')->whereIn('ia.disaster_id', $eventIds)
             ->whereRaw('ia.archive_id = (select ia2.archive_id from incident_archives as ia2 where ia2.disaster_id = ia.disaster_id order by ia2.archived_at desc, ia2.archive_id desc limit 1)')
             ->get(['ia.disaster_id', 'ia.archive_note'])->keyBy('disaster_id');
@@ -142,7 +144,7 @@ class ArchiveEventDetailQuery
 
     private function eventPurokScope(string $eventId): string
     {
-        $puroks = DB::table('household_disasters as hd')->join('households as h', 'h.household_id', '=', 'hd.household_id')->leftJoin('addresses as a', 'a.address_id', '=', 'h.address_id')->where('hd.disaster_id', $eventId)->whereNotNull('a.purok_sitio')->where('a.purok_sitio', '<>', '')->select('a.purok_sitio')->distinct()->orderBy('a.purok_sitio')->pluck('a.purok_sitio')->values()->all();
+        $puroks = DB::table('household_disasters as hd')->join('households as h', 'h.household_id', '=', 'hd.household_id')->leftJoin('addresses as a', 'a.address_id', '=', 'h.address_id')->leftJoin('sitios as s', 's.sitio_id', '=', 'a.sitio_id')->where('hd.disaster_id', $eventId)->whereNotNull('s.sitio_name')->where('s.sitio_name', '<>', '')->select('s.sitio_name')->distinct()->orderBy('s.sitio_name')->pluck('s.sitio_name')->values()->all();
         return empty($puroks) ? 'Barangay scope' : implode(', ', $puroks);
     }
 }

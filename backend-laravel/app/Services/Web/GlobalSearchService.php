@@ -125,7 +125,7 @@ class GlobalSearchService
             ->search($term)
             ->orderBy('household_name')
             ->limit(self::RESULT_LIMIT)
-            ->get(['household_id', 'household_code', 'household_name', 'contact_number'])
+            ->get(['household_id', 'household_name', 'contact_number'])
             ->map(fn (Household $household): array => $this->result(
                 'households',
                 $household->household_name ?: $household->household_code ?: $household->household_id,
@@ -213,17 +213,21 @@ class GlobalSearchService
 
     private function searchResourceRequests(string $term): array
     {
-        return $this->matches(ResourceRequest::query(), [
-            'request_id',
-            'source_reference',
-            'resource_type',
-            'item_name',
-            'description',
-            'tracking_reference',
+        $query = ResourceRequest::query()
+            ->from('resource_requests as rr')
+            ->leftJoin('resource_request_types as rrt', 'rrt.type_id', '=', 'rr.resource_type_id');
+
+        return $this->matches($query, [
+            'rr.request_id',
+            'rr.source_reference',
+            'rrt.type_label',
+            'rr.item_name',
+            'rr.description',
+            'rr.tracking_reference',
         ], $term)
-            ->orderByDesc('created_at')
+            ->orderByDesc('rr.created_at')
             ->limit(self::RESULT_LIMIT)
-            ->get(['request_id', 'source_reference', 'resource_type', 'item_name', 'validation_status'])
+            ->get(['rr.request_id', 'rr.source_reference', \Illuminate\Support\Facades\DB::raw('COALESCE(rrt.type_label, rr.item_name) as resource_type'), 'rr.item_name', 'rr.validation_status'])
             ->map(fn (ResourceRequest $request): array => $this->result(
                 'resources',
                 $request->item_name ?: $request->resource_type ?: $request->request_id,

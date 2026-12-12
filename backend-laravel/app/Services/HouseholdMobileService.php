@@ -1263,34 +1263,34 @@ class HouseholdMobileService
             return [];
         }
 
-        $query = DB::table('evacuation_centers')
-            ->whereNotNull('latitude')
-            ->whereNotNull('longitude');
+        $query = DB::table('evacuation_centers as ec')
+            ->whereNotNull('ec.latitude')
+            ->whereNotNull('ec.longitude');
 
         if (Schema::hasColumn('evacuation_centers', 'deleted_at')) {
-            $query->whereNull('deleted_at');
+            $query->whereNull('ec.deleted_at');
         }
 
-        if (Schema::hasColumn('evacuation_centers', 'current_event_id') && $eventId) {
-            $query->where(function ($eventQuery) use ($eventId): void {
-                $eventQuery
-                    ->whereNull('current_event_id')
-                    ->orWhere('current_event_id', $eventId);
-            });
-        }
+        \App\Models\EvacuationCenter::applyEventOrAvailableFilter($query, $eventId, 'ec.evacuation_center_id');
 
         $columns = [
-            $this->optionalColumnSelect('evacuation_centers', 'evacuation_center_id', 'evacuation_center_id'),
-            $this->optionalColumnSelect('evacuation_centers', 'name', 'name'),
-            $this->optionalColumnSelect('evacuation_centers', 'latitude', 'latitude'),
-            $this->optionalColumnSelect('evacuation_centers', 'longitude', 'longitude'),
-            $this->optionalColumnSelect('evacuation_centers', 'capacity', 'capacity'),
-            $this->optionalColumnSelect('evacuation_centers', 'current_occupancy', 'current_occupancy'),
-            $this->optionalColumnSelect('evacuation_centers', 'status', 'status'),
-            $this->optionalColumnSelect('evacuation_centers', 'center_type', 'center_type'),
-            $this->optionalColumnSelect('evacuation_centers', 'osm_address', 'osm_address'),
-            $this->optionalColumnSelect('evacuation_centers', 'contact_number', 'contact_number'),
+            $this->optionalColumnSelect('evacuation_centers', 'evacuation_center_id', 'evacuation_center_id', 'ec'),
+            $this->optionalColumnSelect('evacuation_centers', 'name', 'name', 'ec'),
+            $this->optionalColumnSelect('evacuation_centers', 'latitude', 'latitude', 'ec'),
+            $this->optionalColumnSelect('evacuation_centers', 'longitude', 'longitude', 'ec'),
+            $this->optionalColumnSelect('evacuation_centers', 'capacity', 'capacity', 'ec'),
+            $this->optionalColumnSelect('evacuation_centers', 'status', 'status', 'ec'),
+            $this->optionalColumnSelect('evacuation_centers', 'osm_address', 'osm_address', 'ec'),
+            DB::raw('NULL as center_type'),
+            DB::raw('NULL as contact_number'),
         ];
+
+        if ($occupancies = \App\Models\EvacuationCenter::occupancySubquery()) {
+            $query->leftJoinSub($occupancies, 'ec_occ', 'ec_occ.center_id', '=', 'ec.evacuation_center_id');
+            $columns[] = DB::raw('COALESCE(ec_occ.current_occupancy, 0) as current_occupancy');
+        } else {
+            $columns[] = DB::raw('0 as current_occupancy');
+        }
 
         $centers = $query
             ->limit(20)
@@ -1415,10 +1415,17 @@ class HouseholdMobileService
             $membersQuery->leftJoin('relationships', 'relationships.relationship_id', '=', 'household_members.relationship_id');
         }
 
+        if (Schema::hasTable('genders')
+            && Schema::hasColumn('household_members', 'gender_id')
+            && Schema::hasColumn('genders', 'gender_id')) {
+            $membersQuery->leftJoin('genders', 'genders.gender_id', '=', 'household_members.gender_id');
+            $memberColumns[] = 'genders.gender_label as gender_title';
+        }
+
         if (Schema::hasColumn('household_members', 'name')) {
-            $membersQuery->orderBy('name');
-        } elseif (Schema::hasColumn('household_members', 'full_name')) {
-            $membersQuery->orderBy('full_name');
+            $membersQuery->orderBy('household_members.name');
+        } elseif (Schema::hasColumn('household_members', 'first_name')) {
+            $membersQuery->orderBy('household_members.first_name')->orderBy('household_members.last_name');
         }
 
         $memberRows = $membersQuery->get($memberColumns);
@@ -1439,7 +1446,7 @@ class HouseholdMobileService
                     'relationship_id' => $member->relationship_id ?? null,
                     'age' => $member->age ?? null,
                     'birth_date' => $member->birth_date ?? null,
-                    'gender' => $member->gender ?? null,
+                    'gender' => ($member->gender_title ?? null) ?: ($member->gender ?? null),
                     'special_needs' => $member->special_needs ?? null,
                     'is_registered_user' => isset($registeredMemberIds[(string) $member->member_id]),
                     'device' => $device ?: null,
@@ -1711,9 +1718,9 @@ class HouseholdMobileService
                 'th.member_relationships',
                 'th.created_at',
                 'requesting_household.household_name as requesting_household_name',
-                'requesting_household.household_code as requesting_household_code',
+                DB::raw('requesting_household.household_id as requesting_household_code'),
                 'trusted_household.household_name as trusted_household_name',
-                'trusted_household.household_code as trusted_household_code',
+                DB::raw('trusted_household.household_id as trusted_household_code'),
             ])
             ->map(function (object $row) use ($activeEvent, $householdId): array {
                 $isRequestingHousehold = (string) $row->requesting_household_id === $householdId;
@@ -1767,7 +1774,7 @@ class HouseholdMobileService
                 'th.member_relationships',
                 'th.created_at',
                 'h.household_name',
-                'h.household_code',
+                DB::raw('h.household_id as household_code'),
                 'requester.username as household_username',
             ])
             ->map(fn (object $row): array => [

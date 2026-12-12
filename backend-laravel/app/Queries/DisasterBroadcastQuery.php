@@ -294,14 +294,15 @@ class DisasterBroadcastQuery
         if (! Schema::hasTable('households')
             || ! Schema::hasColumn('households', 'address_id')
             || ! Schema::hasTable('addresses')
-            || ! Schema::hasColumn('addresses', 'purok_sitio')) {
+            || ! Schema::hasTable('sitios')) {
             return [];
         }
 
         $query = DB::table('households as h')->whereIn('h.household_id', HouseholdEligibilityQuery::ids())
             ->join('addresses as a', 'a.address_id', '=', 'h.address_id')
-            ->whereNotNull('a.purok_sitio')
-            ->where('a.purok_sitio', '<>', '');
+            ->join('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
+            ->whereNotNull('s.sitio_name')
+            ->where('s.sitio_name', '<>', '');
 
         if (Schema::hasColumn('households', 'deleted_at')) {
             $query->whereNull('h.deleted_at');
@@ -312,9 +313,9 @@ class DisasterBroadcastQuery
         }
 
         return $query
-            ->select('a.purok_sitio', DB::raw('COUNT(DISTINCT h.household_id) as household_count'))
-            ->groupBy('a.purok_sitio')
-            ->orderBy('a.purok_sitio')
+            ->select('s.sitio_name as purok_sitio', DB::raw('COUNT(DISTINCT h.household_id) as household_count'))
+            ->groupBy('s.sitio_name')
+            ->orderBy('s.sitio_name')
             ->get()
             ->map(fn (object $purok): array => [
                 'purok_id' => null,
@@ -347,10 +348,11 @@ class DisasterBroadcastQuery
             return null;
         }
 
-        return DB::table('addresses')
-            ->where('purok_sitio', $firstName)
-            ->whereNotNull('purok_id')
-            ->value('purok_id');
+        return DB::table('addresses as a')
+            ->join('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
+            ->where('s.sitio_name', $firstName)
+            ->whereNotNull('a.purok_id')
+            ->value('a.purok_id');
     }
 
     public function recipientCount(string $scopeType, array $directPuroks): int
@@ -378,13 +380,14 @@ class DisasterBroadcastQuery
 
             if ($purokNames === []
                 || ! Schema::hasTable('addresses')
-                || ! Schema::hasColumn('addresses', 'purok_sitio')) {
+                || ! Schema::hasTable('sitios')) {
                 return 0;
             }
 
             $householdQuery
                 ->join('addresses as a', 'a.address_id', '=', 'households.address_id')
-                ->whereIn('a.purok_sitio', $purokNames);
+                ->join('sitios as s', 's.sitio_id', '=', 'a.sitio_id')
+                ->whereIn('s.sitio_name', $purokNames);
 
             if (Schema::hasColumn('addresses', 'deleted_at')) {
                 $householdQuery->whereNull('a.deleted_at');
