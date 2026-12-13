@@ -176,7 +176,10 @@ class AuthService
 
     public function me(Request $request): UserResource
     {
-        $user = $request->user()->refresh()->load('role.permissions');
+        $relations = Schema::hasTable('permissions') && Schema::hasTable('role_permissions')
+            ? ['role.permissions']
+            : ['role'];
+        $user = $request->user()->refresh()->load($relations);
         if ($user->roleKey() === 'household_resident') app(\App\Services\Mobile\HouseholdAccessService::class)->confirm($user);
         return new UserResource($user);
     }

@@ -48,7 +48,10 @@ class ResourceRequestWriteWorkflow
                 'created_at' => $now,
                 'updated_at' => $now,
             ];
-            ResourceRequest::create($values);
+            if (Schema::hasColumn('resource_requests', 'resource_type')) {
+                $values['resource_type'] = $v['resource_type'] ?? $itemName ?? 'Resource';
+            }
+            (new ResourceRequest())->forceFill($values)->save();
             $this->trackingAid->deductStock($itemName, $v['sku'] ?? null, (int) $v['quantity'], $id);
             $result = $this->format($this->query->find($id), true);
             $this->audit($request, 'create', $id, null, $result);

@@ -202,7 +202,10 @@ class User extends Authenticatable
         $key = $this->roleKey();
         if ($key === 'operations_admin') return true;
         if (! $this->relationLoaded('role') && ! empty($this->attributes['role_id'])) {
-            $this->loadMissing('role.permissions');
+            $relations = Schema::hasTable('permissions') && Schema::hasTable('role_permissions')
+                ? ['role.permissions']
+                : ['role'];
+            $this->loadMissing($relations);
         }
         $role = $this->relationLoaded('role') ? $this->getRelation('role') : null;
         if ($role?->can_manage_personnel !== null) {

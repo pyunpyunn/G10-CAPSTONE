@@ -21,13 +21,14 @@ class RescuerMobileResourceRequestWorkflow
             return $this->missingTableResponse('resource_requests');
         }
 
-        if ($request->filled('urgency_key') && (! Schema::hasTable('urgency_levels') || ! Schema::hasColumn('resource_requests', 'urgency_id'))) {
-            return response()->json(['message' => 'Request priority cannot be saved until the database schema is updated.'], 503);
-        }
-
         $evacRules = ['required_without:location', 'nullable', 'string', 'max:255'];
         if (Schema::hasTable('evacuation_centers')) {
             $evacRules[] = Rule::exists('evacuation_centers', 'evacuation_center_id');
+        }
+
+        $urgencyRules = ['nullable', 'string', 'max:50'];
+        if (Schema::hasTable('urgency_levels') && Schema::hasColumn('resource_requests', 'urgency_id')) {
+            $urgencyRules[] = Rule::exists('urgency_levels', 'urgency_key');
         }
 
         $validated = $request->validate([
@@ -41,7 +42,7 @@ class RescuerMobileResourceRequestWorkflow
             'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'unit' => ['required', 'string', 'min:2', 'max:50'],
             'description' => ['required', 'string', 'min:5', 'max:1000'],
-            'urgency_key' => ['nullable', 'string', 'max:50', Rule::exists('urgency_levels', 'urgency_key')],
+            'urgency_key' => $urgencyRules,
         ], [
             'evacuation_center_id.required_without' => 'Evacuation center location is required.',
             'evacuation_center_id.exists' => 'Select a valid evacuation center.',
@@ -170,7 +171,17 @@ class RescuerMobileResourceRequestWorkflow
             return null;
         }
 
-        return ResourceRequestStatus::query()->where('status_key', $statusKey)->value('status_id');
+        $id = ResourceRequestStatus::query()->where('status_key', $statusKey)->value('status_id');
+        if ($id !== null) {
+            return (int) $id;
+        }
+
+        if ($statusKey === 'needs_validation') {
+            $pendingId = ResourceRequestStatus::query()->where('status_key', 'pending')->value('status_id');
+            return $pendingId !== null ? (int) $pendingId : null;
+        }
+
+        return null;
     }
 
     private function description(array $validated): ?string

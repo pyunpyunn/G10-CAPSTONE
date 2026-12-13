@@ -86,7 +86,7 @@ class ResourceRequest extends Model
             return $this->attributes['resource_type'];
         }
 
-        $type = $this->resourceType;
+        $type = $this->resolveResourceTypeRelation();
         if ($type && $type->type_key === 'other' && ! empty($this->attributes['item_name'])) {
             return $this->attributes['item_name'];
         }
@@ -100,7 +100,24 @@ class ResourceRequest extends Model
             return $this->attributes['category'];
         }
 
-        return $this->resourceType?->category;
+        return $this->resolveResourceTypeRelation()?->category;
+    }
+
+    private function resolveResourceTypeRelation(): ?ResourceRequestType
+    {
+        if ($this->relationLoaded('resourceType')) {
+            $loaded = $this->getRelation('resourceType');
+            return $loaded instanceof ResourceRequestType ? $loaded : null;
+        }
+
+        if (empty($this->attributes['resource_type_id'])) {
+            return null;
+        }
+
+        $related = $this->resourceType()->getResults();
+        $this->setRelation('resourceType', $related);
+
+        return $related instanceof ResourceRequestType ? $related : null;
     }
 
     public function getValidatedByUserIdAttribute(): ?string

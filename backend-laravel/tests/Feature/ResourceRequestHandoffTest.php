@@ -126,6 +126,15 @@ class ResourceRequestHandoffTest extends TestCase
             ]);
         }
 
+        if (! Schema::hasTable('resource_request_types')) {
+            Schema::create('resource_request_types', function (Blueprint $table) {
+                $table->increments('type_id');
+                $table->string('type_key', 60)->nullable();
+                $table->string('type_label', 100)->nullable();
+                $table->string('category', 30)->nullable();
+            });
+        }
+
         if (! Schema::hasTable('resource_requests')) {
             Schema::create('resource_requests', function (Blueprint $table) {
                 $table->string('request_id')->primary();
@@ -156,7 +165,7 @@ class ResourceRequestHandoffTest extends TestCase
 
         if (! Schema::hasTable('request_validations')) {
             Schema::create('request_validations', function (Blueprint $table) {
-                $table->id();
+                $table->increments('validation_id');
                 $table->string('request_id');
                 $table->string('validation_status');
                 $table->string('validator_user_id')->nullable();
