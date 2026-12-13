@@ -10,23 +10,21 @@ const walkingAverageSpeedKph = 4;
 export function EvacuationCenterDetailsCard({
   center,
   straightLineDistanceKm,
-  roadDistanceKm,
 }: {
   center: any;
   straightLineDistanceKm: number | null;
-  roadDistanceKm: number | null;
 }) {
   if (!center) return null;
 
   const icon = getEvacuationCenterIcon(center);
-  const distanceKm = roadDistanceKm ?? straightLineDistanceKm;
+  const distanceKm = straightLineDistanceKm;
   const metrics = [
     {
       icon: 'map-marker-distance' as const,
       label: 'Distance',
       value: distanceKm == null
         ? '—'
-        : `${roadDistanceKm == null ? '~' : ''}${distanceKm.toFixed(2)} km`,
+        : `~${distanceKm.toFixed(2)} km`,
     },
     {
       icon: 'taxi' as const,
@@ -64,7 +62,7 @@ export function EvacuationCenterDetailsCard({
             {center.name || center.center_name || 'Evacuation center'}
           </Text>
           <Text style={styles.meta} numberOfLines={1}>
-            {center.address || 'Address unavailable'}
+            {center.address || ''}
           </Text>
         </View>
       </View>
@@ -95,33 +93,22 @@ export function getEvacuationCenterIcon(center: any): keyof typeof MaterialCommu
 
 export function getEvacuationCenterTravelMetrics(
   distanceMeters: number | null | undefined,
-  roadDistanceKm: number | null = null,
 ) {
   const straightLineDistanceKm = distanceMeters != null && Number.isFinite(distanceMeters)
     ? distanceMeters / 1000
     : null;
-  const distanceKm = roadDistanceKm ?? straightLineDistanceKm;
+  const distanceKm = straightLineDistanceKm;
   if (distanceKm == null) return { travelTimes: [] };
 
   return {
     travelDistanceKm: distanceKm,
-    travelDistanceEstimated: roadDistanceKm == null,
+    travelDistanceEstimated: true,
     travelTimes: [
       { mode: 'taxi' as const, minutes: getTravelMinutesValue(distanceKm, taxiAverageSpeedKph) },
       { mode: 'motorcycle' as const, minutes: getTravelMinutesValue(distanceKm, motorcycleAverageSpeedKph) },
       { mode: 'walk' as const, minutes: getTravelMinutesValue(distanceKm, walkingAverageSpeedKph) },
     ],
   };
-}
-
-export function getEvacuationCenterRoadDistanceKm(route: any): number | null {
-  if (!route) return null;
-  const distanceKm = route.distance_km != null
-    ? Number(route.distance_km)
-    : route.distance_m != null
-      ? Number(route.distance_m) / 1000
-      : Number.NaN;
-  return Number.isFinite(distanceKm) ? distanceKm : null;
 }
 
 function getTravelMinutes(distanceKm: number | null, speedKph: number) {

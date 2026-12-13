@@ -9,6 +9,15 @@ import { ReportSelect, type ReportOption } from './ReportSelect';
 type ReportCountKey = 'death_count' | 'injured_count' | 'missing_count';
 type ReportCounts = Partial<Record<ReportCountKey, number>>;
 
+const casualtyEligibleStatuses = new Set([
+  'injured', 'missing', 'needs_help', 'need_help', 'needs_assistance', 'unsafe',
+  'trapped', 'unreachable', 'deceased', 'dead', 'not_evacuated',
+]);
+
+function normalizeStatusKey(value: unknown) {
+  return String(value || '').trim().toLowerCase().replace(/-/g, '_');
+}
+
 export function FieldReportScreen({ reports, assignmentId, householdId, onSubmitReport, onCorrectReport, onCompleteHousehold }: {
   reports: any[]; assignmentId: number; householdId: string; onSubmitReport: (payload: any) => Promise<number>;
   onCorrectReport: (reportId: number, payload: any) => Promise<void>; onCompleteHousehold?: () => void;
@@ -30,11 +39,12 @@ export function FieldReportScreen({ reports, assignmentId, householdId, onSubmit
   const requestKey = useRef('');
   const submitted = saved || savedReportId !== null || reports.some(report => String(report.assignment_id) === String(assignmentId) && String(report.household_id) === String(householdId));
   const fieldsDisabled = busy || loading;
-  const unsafeStatuses = ['injured', 'missing', 'needs_help', 'need_help', 'needs_assistance', 'unsafe', 'trapped', 'unreachable', 'deceased', 'dead', 'not_evacuated'];
-  const hasUnsafeReport = unsafeStatuses.includes(household?.status_key) || members.some(member => {
-    const option = statusOptions.find(item => item.key === member.statusKey);
-    return unsafeStatuses.includes(member.statusKey) || option?.counts_as_death || option?.counts_as_injury;
-  });
+  const casualtyEligibleMemberCount = members.filter(member => {
+    const statusKey = normalizeStatusKey(member.statusKey);
+    const option = statusOptions.find(item => normalizeStatusKey(item.key) === statusKey);
+    return casualtyEligibleStatuses.has(statusKey) || option?.counts_as_death || option?.counts_as_injury;
+  }).length;
+  const hasUnsafeReport = casualtyEligibleMemberCount > 0;
   function getReportedCounts(source: ReportCounts) {
     if (!hasUnsafeReport) return { death_count: 0, injured_count: 0, missing_count: 0 };
     return {
@@ -45,20 +55,19 @@ export function FieldReportScreen({ reports, assignmentId, householdId, onSubmit
   }
   const { death_count: deathCount, injured_count: injuredCount, missing_count: missingCount } = getReportedCounts(counts);
   const reportedTotal = deathCount + injuredCount + missingCount;
-  const householdMemberLimit = members.length;
 
   function countControls(key: ReportCountKey, label: string, value: number) {
     return <View style={styles.counterControls}>{([-1, 1] as const).map(delta => <Pressable key={delta}
       accessibilityRole="button" accessibilityLabel={`${delta < 0 ? 'Decrease' : 'Increase'} ${label.toLowerCase()}`}
-      disabled={fieldsDisabled || !hasUnsafeReport || (delta < 0 && value === 0) || (delta > 0 && reportedTotal >= householdMemberLimit)}
+      disabled={fieldsDisabled || !hasUnsafeReport || (delta < 0 && value === 0) || (delta > 0 && reportedTotal >= casualtyEligibleMemberCount)}
       onPress={() => setCounts(current => {
         const currentCounts = getReportedCounts(current);
         const currentTotal = currentCounts.death_count + currentCounts.injured_count + currentCounts.missing_count;
-        if (delta > 0 && currentTotal >= householdMemberLimit) return current;
+        if (delta > 0 && currentTotal >= casualtyEligibleMemberCount) return current;
         const nextValue = Math.max(0, currentCounts[key] + delta);
-        return { ...current, [key]: delta > 0 ? Math.min(householdMemberLimit, nextValue) : nextValue };
+        return { ...current, [key]: delta > 0 ? Math.min(casualtyEligibleMemberCount, nextValue) : nextValue };
       })}
-      style={[styles.counterButton, (fieldsDisabled || !hasUnsafeReport || (delta < 0 && value === 0) || (delta > 0 && reportedTotal >= householdMemberLimit)) && { opacity: 0.4 }]}><Text style={styles.counterText}>{delta < 0 ? '-' : '+'}</Text></Pressable>)}</View>;
+      style={[styles.counterButton, (fieldsDisabled || !hasUnsafeReport || (delta < 0 && value === 0) || (delta > 0 && reportedTotal >= casualtyEligibleMemberCount)) && { opacity: 0.4 }]}><Text style={styles.counterText}>{delta < 0 ? '-' : '+'}</Text></Pressable>)}</View>;
   }
   function countTile(label: string, key: 'death_count' | 'injured_count' | 'missing_count', value: number, tone: 'danger' | 'warning') {
     return <View key={key} style={styles.countTile}>
@@ -97,6 +106,10 @@ export function FieldReportScreen({ reports, assignmentId, householdId, onSubmit
     if (!damage || !members.length || members.some(member => !statusOptions.some(option => option.key === member.statusKey))) {
       Alert.alert('Report incomplete', 'Select a status for each member and a property damage level.'); return;
     }
+    if (reportedTotal > casualtyEligibleMemberCount) {
+      Alert.alert('Invalid casualty counts', 'Combined injured, missing, and death counts cannot exceed the number of household members classified as unsafe or needing help.');
+      return;
+    }
     setBusy(true); setError('');
     try {
       const payload = { assignment_id: assignmentId, household_id: householdId, idempotency_key: requestKey.current, property_damage: damage,
@@ -105,7 +118,7 @@ export function FieldReportScreen({ reports, assignmentId, householdId, onSubmit
       else setSavedReportId(await onSubmitReport(payload));
       requestKey.current = randomUUID();
       setSaved(true);
-    } catch (failure: any) { setError(failure.response?.data?.message || 'Unable to save report.'); }
+    } catch (failure: any) { setError(failure.response?.data?.errors?.death_count?.[0] || failure.response?.data?.message || 'Unable to save report.'); }
     finally { setBusy(false); }
   }
 
@@ -127,7 +140,7 @@ export function FieldReportScreen({ reports, assignmentId, householdId, onSubmit
     </View>
     {household && <><View style={styles.card}><SectionHeader title="Property damage" /><ReportSelect label="Damage level" value={damage} options={damageOptions} onChange={setDamage} disabled={fieldsDisabled} />{!damageOptions.length && <Text style={styles.error}>Damage levels are unavailable.</Text>}</View>
       <View style={styles.countSection}>
-        <Text style={styles.countSummary}>Total reported individuals: {reportedTotal} / {householdMemberLimit}</Text>
+        <Text style={styles.countSummary}>Total reported individuals: {reportedTotal} / {casualtyEligibleMemberCount}</Text>
         <View style={styles.counts}>
           {countTile('Deaths', 'death_count', deathCount, 'danger')}
           {countTile('Injured', 'injured_count', injuredCount, 'warning')}

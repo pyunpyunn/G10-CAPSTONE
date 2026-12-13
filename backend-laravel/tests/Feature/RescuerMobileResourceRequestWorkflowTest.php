@@ -138,6 +138,30 @@ class RescuerMobileResourceRequestWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_store_accepts_manual_location_without_evacuation_center_id(): void
+    {
+        $address = '123 Example Road, Cebu City';
+        $request = Request::create('/api/v1/rescuer/resource-requests', 'POST', [
+            'location' => $address,
+            'category' => 'resource',
+            'resource_type' => 'Water',
+            'item_name' => 'Drinking water',
+            'quantity' => 5,
+            'unit' => 'packs',
+            'description' => 'Family supply',
+        ]);
+
+        $response = app(RescuerMobileResourceRequestWorkflow::class)->store($request);
+        $requestId = $response->getData(true)['data']['request_id'];
+
+        $this->assertSame(201, $response->getStatusCode());
+        $this->assertDatabaseHas('resource_requests', [
+            'request_id' => $requestId,
+            'evacuation_center_id' => null,
+            'destination' => $address,
+        ]);
+    }
+
     public function test_cancel_keeps_not_found_conflict_and_success_contracts(): void
     {
         $workflow = app(RescuerMobileResourceRequestWorkflow::class);

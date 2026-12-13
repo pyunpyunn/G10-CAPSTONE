@@ -296,7 +296,7 @@ export default function RescuerHomeScreen() {
 
   async function handleSubmitResourceRequest(payload: any): Promise<boolean> {
     if ((!payload.evacuation_center_id && !payload.location) || !payload.resource_type || !payload.quantity) {
-      Alert.alert('Missing request details', 'Select an evacuation center location and complete the required request fields.');
+      Alert.alert('Missing request details', 'Enter the address and complete the required request fields.');
       return false;
     }
 
@@ -397,7 +397,6 @@ export default function RescuerHomeScreen() {
         <ResourceRequestScreen
           requests={overview.resource_requests || []}
           categoryOptions={overview.category_options || []}
-          evacuationCenters={overview.evacuation_centers || []}
           onSubmitRequest={handleSubmitResourceRequest}
           onCancelRequest={handleCancelResourceRequest}
         />

@@ -9,7 +9,6 @@ import { ActionButton, EmptyState, RescuerSelect, SectionHeader, StatusBadge } f
 type ResourceRequestProps = {
   requests: any[];
   categoryOptions: any[];
-  evacuationCenters?: any[];
   onSubmitRequest: (payload: any) => Promise<boolean>;
   onCancelRequest: (requestId: string) => Promise<void>;
 };
@@ -22,17 +21,12 @@ const defaultCategories = [
 export function ResourceRequestScreen({
   requests,
   categoryOptions,
-  evacuationCenters = [],
   onSubmitRequest,
   onCancelRequest,
 }: ResourceRequestProps) {
   const categories = (categoryOptions?.length ? categoryOptions : defaultCategories)
     .filter((category) => category.key !== 'vehicle');
-  const [evacuationCenterId, setEvacuationCenterId] = useState('');
-  const evacuationCenterOptions = (evacuationCenters || []).map((center) => ({
-    key: String(center.evacuation_center_id || center.center_id || ''),
-    label: String(center.name || center.evacuation_center_id || 'Evacuation Center'),
-  })).filter((option) => option.key !== '');
+  const [evacuationAddress, setEvacuationAddress] = useState('');
   const [requestCategory, setRequestCategory] = useState(categories[0]?.key || 'resource');
   const [resourceType, setResourceType] = useState('');
   const [resourceTypeOptions, setResourceTypeOptions] = useState<Array<{ key: string; label: string }>>([]);
@@ -75,8 +69,7 @@ export function ResourceRequestScreen({
   });
 
   async function handleSubmit() {
-    const cleanEvacId = evacuationCenterId.trim();
-    const selectedCenter = evacuationCenterOptions.find((option) => option.key === cleanEvacId);
+    const cleanEvacuationAddress = evacuationAddress.trim();
     const cleanResourceType = resourceType.trim();
     const cleanItemName = itemName.trim();
     const cleanUnit = unit.trim();
@@ -84,8 +77,8 @@ export function ResourceRequestScreen({
     const requestedQuantity = isPersonnelRequest ? personnelCount.trim() : quantity.trim();
     const quantityValue = Number(requestedQuantity);
 
-    if (!cleanEvacId || !selectedCenter) {
-      Alert.alert('Missing evacuation area', 'Select an evacuation center location before submitting.');
+    if (cleanEvacuationAddress.length < 3) {
+      Alert.alert('Missing address', 'Enter the evacuation area address before submitting.');
       return;
     }
 
@@ -125,8 +118,7 @@ export function ResourceRequestScreen({
 
     try {
       const submitted = await onSubmitRequest({
-        evacuation_center_id: cleanEvacId,
-        location: selectedCenter.label,
+        location: cleanEvacuationAddress,
         request_category: requestCategory,
         resource_type: isPersonnelRequest ? 'Personnel' : cleanResourceType,
         item_name: cleanItemName,
@@ -137,7 +129,7 @@ export function ResourceRequestScreen({
       });
 
       if (!submitted) return;
-      setEvacuationCenterId('');
+      setEvacuationAddress('');
       setResourceType('');
       setItemName('');
       setQuantity('1');
@@ -257,14 +249,16 @@ export function ResourceRequestScreen({
         </View>
 
         <View style={styles.locationSection}>
-          <RescuerSelect
-            title="Select evacuation area"
-            placeholder={evacuationCenterOptions.length ? 'Select evacuation area' : 'No evacuation centers available'}
-            options={evacuationCenterOptions}
-            value={evacuationCenterId}
-            onChange={setEvacuationCenterId}
-            accessibilityLabel="Choose evacuation center location"
-            showLabel={false}
+          <Text style={styles.fieldLabel}>Evacuation area address</Text>
+          <TextInput
+            style={styles.input}
+            value={evacuationAddress}
+            onChangeText={setEvacuationAddress}
+            placeholder="Enter the address"
+            placeholderTextColor="#7d8da0"
+            accessibilityLabel="Evacuation area address"
+            autoCapitalize="words"
+            maxLength={255}
           />
         </View>
 

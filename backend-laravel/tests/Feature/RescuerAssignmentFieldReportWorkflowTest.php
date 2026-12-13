@@ -674,31 +674,67 @@ class RescuerAssignmentFieldReportWorkflowTest extends TestCase
     public function test_manual_casualty_quantities_are_saved_and_returned_without_being_recalculated(): void
     {
         $payload = $this->validPayload();
-        $payload['death_count'] = 2;
-        $payload['injured_count'] = 3;
-        $payload['missing_count'] = 4;
+        $payload['death_count'] = 0;
+        $payload['injured_count'] = 1;
+        $payload['missing_count'] = 0;
         $workflow = app(RescuerFieldReportWorkflow::class);
         $this->assertSame(201, $workflow->store($this->request($payload))->getStatusCode());
         $this->assertDatabaseHas('responder_field_reports', [
-            'assignment_id' => 7, 'death_count' => 2, 'injured_count' => 3, 'missing_count' => 4,
+            'assignment_id' => 7, 'death_count' => 0, 'injured_count' => 1, 'missing_count' => 0,
         ]);
         $notes = json_decode(DB::table('household_status_logs')->value('notes'), true);
-        $this->assertSame(4, $notes['missing_count']);
+        $this->assertSame(0, $notes['missing_count']);
         $saved = $workflow->assignmentHousehold($this->request([]), 7)->getData(true)['data']['saved_counts'];
-        $this->assertSame(['death_count' => 2, 'injured_count' => 3, 'missing_count' => 4], $saved);
+        $this->assertSame(['death_count' => 0, 'injured_count' => 1, 'missing_count' => 0], $saved);
         $query = app(\App\Queries\RescuerFieldReportQuery::class);
         $row = $query->paginateAdmin([], 20)->items()[0];
         $resource = (new \App\Http\Resources\RescuerMobileFieldReportResource($row))->resolve(Request::create('/'));
-        $this->assertSame(4, $resource['missing_count']);
+        $this->assertSame(0, $resource['missing_count']);
         $this->assertSame(201, $workflow->store($this->request($payload))->getStatusCode());
         $this->assertDatabaseCount('responder_field_reports', 1);
-        $payload['missing_count'] = 5;
+        $payload['death_count'] = 1;
+        $payload['injured_count'] = 0;
         try {
             $workflow->store($this->request($payload));
             $this->fail('Changed counts must not be accepted as an identical retry.');
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) {
             $this->assertSame(409, $error->getStatusCode());
         }
+    }
+
+    public function test_combined_casualty_counts_cannot_exceed_unsafe_or_needs_help_members(): void
+    {
+        $payload = $this->validPayload();
+        $payload['injured_count'] = 1;
+        $payload['missing_count'] = 1;
+
+        try {
+            app(RescuerFieldReportWorkflow::class)->store($this->request($payload));
+            $this->fail('Casualty counts exceeding one unsafe member must be rejected.');
+        } catch (ValidationException $error) {
+            $this->assertArrayHasKey('death_count', $error->errors());
+        }
+
+        $payload['members'] = [
+            ['member_id' => 'M-1', 'status_key' => 'safe'],
+            ['member_id' => 'M-2', 'status_key' => 'safe'],
+        ];
+        $payload['injured_count'] = 1;
+        $payload['missing_count'] = 0;
+        try {
+            app(RescuerFieldReportWorkflow::class)->store($this->request($payload));
+            $this->fail('Casualty counts must be rejected when all members are safe.');
+        } catch (ValidationException $error) {
+            $this->assertArrayHasKey('death_count', $error->errors());
+        }
+
+        $payload['members'] = [
+            ['member_id' => 'M-1', 'status_key' => 'injured'],
+            ['member_id' => 'M-2', 'status_key' => 'injured'],
+        ];
+        $payload['injured_count'] = 1;
+        $payload['missing_count'] = 1;
+        $this->assertSame(201, app(RescuerFieldReportWorkflow::class)->store($this->request($payload))->getStatusCode());
     }
 
     public function test_casualty_quantities_reject_negative_and_fractional_values(): void

@@ -512,6 +512,26 @@ class RescuerFieldReportWorkflow
         $validated['death_count'] ??= $submittedMembers->filter(fn ($member) => $catalog->get($member['status_key'])['counts_as_death'] ?? false)->count();
         $validated['injured_count'] ??= $submittedMembers->filter(fn ($member) => $catalog->get($member['status_key'])['counts_as_injury'] ?? false)->count();
         $validated['missing_count'] ??= $submittedMembers->where('status_key', 'missing')->count();
+        $casualtyEligibleStatuses = [
+            'injured', 'missing', 'needs_help', 'need_help', 'needs_assistance', 'unsafe',
+            'trapped', 'unreachable', 'deceased', 'dead', 'not_evacuated',
+        ];
+        $casualtyEligibleMemberCount = $submittedMembers->filter(function (array $member) use ($catalog, $casualtyEligibleStatuses): bool {
+            $statusKey = strtolower(str_replace('-', '_', trim($member['status_key'])));
+            $option = $catalog->get($member['status_key'], []);
+
+            return in_array($statusKey, $casualtyEligibleStatuses, true)
+                || ($option['counts_as_death'] ?? false)
+                || ($option['counts_as_injury'] ?? false);
+        })->count();
+        $reportedCasualtyCount = (int) $validated['death_count']
+            + (int) $validated['injured_count']
+            + (int) $validated['missing_count'];
+        if ($reportedCasualtyCount > $casualtyEligibleMemberCount) {
+            throw ValidationException::withMessages([
+                'death_count' => ['Combined injured, missing, and death counts cannot exceed the number of household members classified as unsafe or needing help.'],
+            ]);
+        }
         $members = $submittedMembers->all();
         $incidentTypeOther = $validated['incident_type'] === 'other' ? trim((string) ($validated['incident_type_other'] ?? '')) : null;
         $payloadHash = hash('sha256', json_encode([
