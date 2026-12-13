@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { palette, radius, shadow, spacing } from '@/constants/resqTheme';
 import { formatPhilippineDateTime } from '@/utils/time';
-import { getRescuerRequestTypes } from '@/api/rescuer';
 import { ActionButton, EmptyState, RescuerSelect, SectionHeader, StatusBadge } from './RescuerUI';
 
 type ResourceRequestProps = {
@@ -18,6 +17,16 @@ const defaultCategories = [
   { key: 'personnel', label: 'Personnel' },
 ];
 
+const resourceTypeOptions = [
+  'Food',
+  'Water',
+  'Medical Supplies',
+  'Rescue Equipment',
+  'Clothing',
+  'Shelter Materials',
+  'Transport Vehicles',
+].map((label) => ({ key: label, label }));
+
 export function ResourceRequestScreen({
   requests,
   categoryOptions,
@@ -29,28 +38,6 @@ export function ResourceRequestScreen({
   const [evacuationAddress, setEvacuationAddress] = useState('');
   const [requestCategory, setRequestCategory] = useState(categories[0]?.key || 'resource');
   const [resourceType, setResourceType] = useState('');
-  const [resourceTypeOptions, setResourceTypeOptions] = useState<Array<{ key: string; label: string }>>([]);
-  const [typesLoading, setTypesLoading] = useState(true);
-  const [typesError, setTypesError] = useState('');
-  const [typesRefresh, setTypesRefresh] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    setTypesLoading(true);
-    setTypesError('');
-    getRescuerRequestTypes().then((options) => {
-      if (cancelled) return;
-      setResourceTypeOptions(options);
-      setResourceType((current) => options.some((option) => option.key === current) ? current : '');
-    }).catch(() => {
-      if (cancelled) return;
-      setResourceTypeOptions([]);
-      setResourceType('');
-      setTypesError('Request types could not be loaded. Try again.');
-    }).finally(() => {
-      if (!cancelled) setTypesLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, [typesRefresh]);
   const [itemName, setItemName] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [personnelCount, setPersonnelCount] = useState('');
@@ -82,7 +69,7 @@ export function ResourceRequestScreen({
       return;
     }
 
-    if (!isPersonnelRequest && (typesLoading || !resourceTypeOptions.some((option) => option.key === cleanResourceType))) {
+    if (!isPersonnelRequest && !resourceTypeOptions.some((option) => option.key === cleanResourceType)) {
       Alert.alert('Missing request type', 'Select an available request type before submitting.');
       return;
     }
@@ -282,21 +269,13 @@ export function ResourceRequestScreen({
           <>
             <RescuerSelect
               title="Select request type"
-              placeholder={typesLoading ? 'Loading request types...' : 'Select request type'}
+              placeholder="Select request type"
               options={resourceTypeOptions}
               value={resourceType}
               onChange={setResourceType}
               accessibilityLabel="Choose request type"
               showLabel={false}
             />
-            {!typesLoading && (typesError || resourceTypeOptions.length === 0) ? (
-              <View>
-                <Text>{typesError || 'No request types are available.'}</Text>
-                <Pressable accessibilityRole="button" onPress={() => setTypesRefresh((value) => value + 1)}>
-                  <Text>Reload request types</Text>
-                </Pressable>
-              </View>
-            ) : null}
 
             <TextInput
               style={styles.input}

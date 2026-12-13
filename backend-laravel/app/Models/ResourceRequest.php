@@ -27,6 +27,8 @@ class ResourceRequest extends Model
         'requested_by',
         'handled_by',
         'resource_type_id',
+        'resource_type',
+        'category',
         'item_name',
         'quantity',
         'unit',

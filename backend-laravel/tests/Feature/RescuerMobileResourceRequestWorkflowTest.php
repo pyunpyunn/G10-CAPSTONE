@@ -162,6 +162,30 @@ class RescuerMobileResourceRequestWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_store_persists_selected_resource_type_in_resource_requests(): void
+    {
+        $request = Request::create('/api/v1/rescuer/resource-requests', 'POST', [
+            'location' => 'Mambaling Barangay Hall',
+            'category' => 'resource',
+            'resource_type' => 'Food',
+            'item_name' => 'Family food packs',
+            'quantity' => 10,
+            'unit' => 'packs',
+            'description' => 'Food support for displaced families.',
+        ]);
+
+        $response = app(RescuerMobileResourceRequestWorkflow::class)->store($request);
+        $requestId = $response->getData(true)['data']['request_id'];
+
+        $this->assertSame(201, $response->getStatusCode());
+        $this->assertDatabaseHas('resource_requests', [
+            'request_id' => $requestId,
+            'category' => 'resource',
+            'resource_type' => 'Food',
+            'item_name' => 'Family food packs',
+        ]);
+    }
+
     public function test_cancel_keeps_not_found_conflict_and_success_contracts(): void
     {
         $workflow = app(RescuerMobileResourceRequestWorkflow::class);

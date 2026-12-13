@@ -101,6 +101,8 @@ class RescuerMobileResourceRequestWorkflow
             'requested_by' => $user?->user_id,
             'handled_by' => $user?->user_id,
             'resource_type_id' => $typeId,
+            'resource_type' => $validated['resource_type'],
+            'category' => $validated['category'] ?? $validated['request_category'] ?? null,
             'item_name' => $itemName,
             'quantity' => $validated['quantity'],
             'unit' => $validated['unit'] ?? null,
