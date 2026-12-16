@@ -99,7 +99,7 @@
   .account-html .dr{grid-template-columns:minmax(88px, .4fr) minmax(0, 1fr)}
 }
 
-.account-html .role-management-grid{grid-template-columns:minmax(0,1fr)}
+.account-html .grid.role-management-grid{grid-template-columns:minmax(0,1fr)}
 .account-html .role-catalog{margin:0}
 .account-html .role-table{min-width:980px;table-layout:fixed}
 .account-html .role-table th:nth-child(1){width:17%}

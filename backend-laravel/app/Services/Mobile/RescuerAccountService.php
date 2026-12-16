@@ -32,8 +32,7 @@ class RescuerAccountService
         $teamOptions = $view['team_options'];
         $accountIds = $this->query->accountIdChoices($teamOptions);
         $formOptions = $this->presenter->accountFormOptions();
-        $defaultTeam = collect($teamOptions)->first(fn ($team) => strtoupper($team['team_code']) !== 'HQCC'
-            && ! in_array(strtoupper($team['team_type']), ['HQ', 'HQCC', 'HEADQUARTERS'], true)) ?? [];
+        $defaultTeam = collect($teamOptions)->first(fn ($team) => ! $this->support->isHeadquartersTeam($team['team_type'], $team['team_code'])) ?? [];
         $formOptions['defaults'] = [
             ...$formOptions['defaults'],
             'account_id' => collect($accountIds['options'])->firstWhere('team_name', $defaultTeam['team_name'] ?? '')['account_id'] ?? '',

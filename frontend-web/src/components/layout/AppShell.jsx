@@ -34,7 +34,7 @@ export default function AppShell({ user, pages, onLogout, onUserChange }) {
   const shellClass = [
     'app-shell',
     location.pathname.startsWith('/rescuers') && location.pathname !== '/rescuers/teams' ? 'accounts-shell' : '',
-    ['/situation', '/archive'].includes(location.pathname) ? 'hide-page-scrollbar' : '',
+    ['/situation', '/archive', '/rescuers', '/rescuers/teams'].includes(location.pathname) ? 'hide-page-scrollbar' : '',
     location.pathname.startsWith('/situation') ? 'situation-shell' : '',
     ['/mapping', '/weather'].includes(location.pathname) ? 'monitoring-shell' : '',
     location.pathname === '/mapping' ? 'mapping-shell' : '',

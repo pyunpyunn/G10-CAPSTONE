@@ -54,7 +54,7 @@ try {
             $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
             $outputLog = Join-Path $logDirectory "Web-$stamp.stdout.log"
             $errorLog = Join-Path $logDirectory "Web-$stamp.stderr.log"
-            $arguments = @(('"{0}"' -f $vite), '--host', '0.0.0.0', '--port', '5175', '--strictPort')
+            $arguments = @(('"{0}"' -f $vite), '--host', '0.0.0.0', '--port', '5175', '--strictPort', '--force')
             $child = Start-Process -FilePath $NodePath -ArgumentList $arguments -WorkingDirectory $webPath `
                 -WindowStyle Hidden -RedirectStandardOutput $outputLog -RedirectStandardError $errorLog -PassThru
             Write-ServiceLog "Started child PID $($child.Id). Output: $outputLog; errors: $errorLog"

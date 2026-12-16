@@ -12,7 +12,7 @@ class RescueTeamPayloadValidator
         return [
             'team_code' => ['required', 'string', 'max:8', 'regex:/^[A-Z0-9]+$/i'],
             'team_name' => ['required', 'string', 'max:100'],
-            'team_type' => ['required', 'string', 'max:80'],
+            'team_type' => ['required', 'string', Rule::in(['Field Rescuers', 'Headquarters'])],
             'duty_status' => ['required', Rule::in(config('rescuers.team_duty_statuses'))],
             'assigned_purok_id' => ['nullable', 'integer', 'exists:addresses,address_id'],
             'leader_responder_id' => ['nullable', 'integer', 'exists:responders,responder_id'],

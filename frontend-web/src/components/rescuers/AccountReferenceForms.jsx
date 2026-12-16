@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { emptyRescuerForm, formFromRescuer, buildRescuerPayload, rescuerErrorMessage, temporaryResponderPassword } from '../../utils/rescuerHelpers'
+import { isHeadquartersTeam } from '../../utils/teamClassification'
 
 export function AccountDialog({title,children,onClose,busy,small=false,footer,hideScrollbar=false}) {
   const dialog=useRef(null)
@@ -22,7 +23,7 @@ export function AccountEditor({account,category,payload,roles,hqNextIds,busy,onC
   const hq=type==='command_center'
   const selectedRoleKey=roles.find(r => String(r.role_id)===String(form.role_id))?.role_key
   const hqNextId=hqNextIds?.[selectedRoleKey]
-  const teams=(payload?.team_options || []).filter(t => (String(t.team_code).toUpperCase()==='HQCC' || ['HQ','HQCC','HEADQUARTERS'].includes(String(t.team_type).toUpperCase()))===hq)
+  const teams=(payload?.team_options || []).filter(t => isHeadquartersTeam(t.team_type,t.team_code)===hq)
   const rootAccount=editing && roles.find(r => String(r.role_id)===String(form.role_id))?.role_key==='operations_admin'
   const roleOptions=roles.filter(r => rootAccount ? String(r.role_id)===String(form.role_id) : (hq ? ['chair','operations_admin','mitigation_prevention','preparedness','response','recovery_rehabilitation'].includes(r.role_key) : ['tl','tm'].includes(r.role_key)) || (editing && String(r.role_id)===String(form.role_id)))
   const set=(key,value) => setForm(current => ({...current,[key]:value}))

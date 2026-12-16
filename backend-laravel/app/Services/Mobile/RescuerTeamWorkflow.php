@@ -63,8 +63,7 @@ class RescuerTeamWorkflow
             ...(! empty($validated['leader_responder_id']) ? [$validated['leader_responder_id']] : []),
         ]);
         if (! $ids) return;
-        $isHq = $validated['team_code'] === 'HQCC'
-            || in_array(strtoupper($validated['team_type']), ['HQ', 'HQCC', 'HEADQUARTERS'], true);
+        $isHq = $this->support->isHeadquartersTeam($validated['team_type'], $validated['team_code']);
         $invalid = DB::table('responders as responder')
             ->leftJoin('users as user', 'user.user_id', '=', 'responder.user_id')
             ->leftJoin('roles as role', 'role.role_id', '=', 'user.role_id')

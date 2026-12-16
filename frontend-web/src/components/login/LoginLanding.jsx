@@ -391,7 +391,6 @@ function LandingFooter() {
   return (
     <footer className="landing-footer">
       <div className="landing-wrap footer-inner">
-        <span>RESQPERATION capstone prototype. Original UI visuals, no public registration, credential-based access only.</span>
         <div className="footer-links" aria-label="Reference links">
           <a href="https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/2/21121" target="_blank" rel="noreferrer">RA 10121 <ExternalLink className="external-link-icon" size={12} aria-hidden="true" /></a>
           <a href="https://www.preventionweb.net/publication/policies-and-plans/philippines-national-disaster-risk-reduction-and-management-plan" target="_blank" rel="noreferrer">NDRRMP 2020-2030 <ExternalLink className="external-link-icon" size={12} aria-hidden="true" /></a>

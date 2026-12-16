@@ -20,9 +20,14 @@ class RescuerAccountQuery
         $dutyStatus = $filters['duty_status'];
         $purok = $filters['purok'];
         if (($filters['account_type'] ?? 'all') === 'rescuer') {
-            $query->where('rt.team_code', '<>', 'HQCC')->whereNotIn('rt.team_type', ['HQ', 'HQCC', 'HEADQUARTERS']);
+            $query->where(fn ($type) => $type->whereRaw('UPPER(COALESCE(rt.team_type, ?)) = ?', ['', 'FIELD RESCUERS'])
+                ->orWhere(fn ($legacy) => $legacy->whereRaw('UPPER(COALESCE(rt.team_code, ?)) <> ?', ['', 'HQCC'])
+                    ->whereNotIn(DB::raw('UPPER(COALESCE(rt.team_type, \'\'))'), ['HQ', 'HQCC', 'HEADQUARTERS'])));
         } elseif (($filters['account_type'] ?? 'all') === 'command_center') {
-            $query->where(fn ($team) => $team->where('rt.team_code', 'HQCC')->orWhereIn('rt.team_type', ['HQ', 'HQCC', 'HEADQUARTERS']));
+            $query->where(fn ($type) => $type->whereRaw('UPPER(COALESCE(rt.team_type, ?)) = ?', ['', 'HEADQUARTERS'])
+                ->orWhereRaw('UPPER(COALESCE(rt.team_type, ?)) IN (?, ?, ?)', ['', 'HQ', 'HQCC', 'HEADQUARTERS'])
+                ->orWhere(fn ($legacy) => $legacy->whereRaw('UPPER(COALESCE(rt.team_code, ?)) = ?', ['', 'HQCC'])
+                    ->whereRaw('UPPER(COALESCE(rt.team_type, ?)) <> ?', ['', 'FIELD RESCUERS'])));
         }
         if ($search !== '') {
             $query->where(function ($inner) use ($search): void {
@@ -195,6 +200,7 @@ class RescuerAccountQuery
                 'r.is_deployed',
                 'rt.team_name',
                 'rt.team_code',
+                'rt.team_type',
                 'role.role_key',
                 'role.role_name',
             ])
@@ -215,7 +221,7 @@ class RescuerAccountQuery
                     'title' => $responder->role_name ?: ($responder->title ?: 'Team Member'),
                     'role_key' => $roleKey ?: null,
                     'role_name' => $responder->role_name,
-                    'account_type' => $isCommitteeRole || strtoupper((string) $responder->team_code) === 'HQCC'
+                    'account_type' => $isCommitteeRole || $this->support->isHeadquartersTeam($responder->team_type, $responder->team_code)
                         ? 'command_center'
                         : 'rescuer',
                     'team_id' => $responder->team_id ? (int) $responder->team_id : null,
@@ -253,21 +259,7 @@ class RescuerAccountQuery
 
     public function teamTypeOptions(): array
     {
-        $databaseTypes = DB::table('rescue_teams')
-            ->whereNotNull('team_type')
-            ->where('team_type', '<>', '')
-            ->pluck('team_type');
-
-        return $databaseTypes
-            ->push('HQCC')
-            ->push('Mitigation and Prevention Sub-committee')
-            ->push('Preparedness Sub-committee')
-            ->push('Response Sub-committee')
-            ->push('Recovery and Rehabilitation Sub-committee')
-            ->unique()
-            ->sort()
-            ->values()
-            ->all();
+        return ['Field Rescuers', 'Headquarters'];
     }
 
     public function purokOptions(): array

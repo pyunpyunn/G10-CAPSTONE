@@ -4,6 +4,7 @@ namespace App\Services\Mobile;
 
 use App\Presenters\RescuerAccountPresenter;
 use App\Queries\RescuerAccountQuery;
+use App\Support\RequestSchema as Schema;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,15 +20,15 @@ class RescuerAccountWriteWorkflow
         $this->support->ensureUniqueLogin($validated['account_id'], null);
         $this->support->ensureAccountTeamType($validated['account_id'], $validated);
         $teamCode = $this->support->teamCodeFromPayload($validated);
-        $isWebAccount = $teamCode === 'HQCC';
+        $isWebAccount = $this->support->headquartersForPayload($validated);
         $selectedRole = app(\App\Services\Web\PersonnelRoleService::class)->selected($validated, $isWebAccount);
         $validated['title'] = $selectedRole?->role_name ?? 'Team Member';
 
-        $rescuer = DB::transaction(function () use ($request, $validated, $selectedRole): array {
+        $rescuer = DB::transaction(function () use ($request, $validated, $selectedRole, $isWebAccount): array {
             $now = now();
             $teamId = $this->support->teamIdFromPayload($validated);
             $teamCode = $this->support->teamCodeFromPayload($validated);
-            $roleId = $selectedRole?->role_id ?? $this->support->roleIdForAccount($teamCode);
+            $roleId = $selectedRole?->role_id ?? $this->support->roleIdForAccount($teamCode, $isWebAccount);
             $responderId = $this->support->nextResponderId();
             $fullName = $this->support->fullNameFromPayload($validated);
             $firstName = trim($validated['first_name']);
@@ -36,7 +37,7 @@ class RescuerAccountWriteWorkflow
             $passwordHash = Hash::make($password);
             $userId = 'USR-'.$validated['account_id'];
 
-            DB::table('users')->insert([
+            $userValues = [
                 'user_id' => $userId,
                 'first_name' => $firstName,
                 'last_name' => $lastName,
@@ -51,7 +52,9 @@ class RescuerAccountWriteWorkflow
                 'must_change_password' => ! empty($validated['password']) ? 0 : 1,
                 'created_at' => $now,
                 'updated_at' => $now,
-            ]);
+            ];
+            $userColumns = array_flip(Schema::getColumnListing('users'));
+            DB::table('users')->insert(array_intersect_key($userValues, $userColumns));
 
             $responderCode = ($validated['responder_code'] ?? null) ?: $validated['account_id'];
 
@@ -83,11 +86,11 @@ class RescuerAccountWriteWorkflow
                 'updated_at' => $now,
             ]);
 
-            if ($teamCode === 'HQCC' && $teamId) {
+            if ($isWebAccount && $teamId) {
                 $leader = DB::table('rescue_teams')->where('team_id', $teamId)->value('leader_responder_id');
                 app(\App\Services\Web\HeadquartersTeamSupport::class)->synchronizeLeadership($teamId, $leader ? (int) $leader : null);
             }
-            if ($teamId && $teamCode !== 'HQCC') {
+            if ($teamId && ! $isWebAccount) {
                 $team = DB::table('rescue_teams')->where('team_id', $teamId)->first();
                 if ($validated['account_status'] !== 'disabled' && app(\App\Services\Web\PersonnelRoleService::class)->isRescueLeader($selectedRole)) DB::table('rescue_teams')->where('team_id', $teamId)->update(['leader_responder_id' => $responderId]);
                 elseif ((int) $team->leader_responder_id === $responderId) DB::table('rescue_teams')->where('team_id', $teamId)->update(['leader_responder_id' => null]);
@@ -121,11 +124,12 @@ class RescuerAccountWriteWorkflow
         abort_if($existing->role_key === 'operations_admin' && $request->user()?->roleKey() !== 'operations_admin', 403, 'Only Operations/Admin can edit this account.');
         $validated = $this->support->validatePayload($request, true, $existing);
         $this->support->ensureAccountTeamType((string) $existing->username, $validated);
-        $isHq = strtoupper((string) $existing->team_code) === 'HQCC';
+        $isHq = $this->support->headquartersForPayload($validated);
         $selectedRole = app(\App\Services\Web\PersonnelRoleService::class)->selected($validated, $isHq, (int) ($existing->access_role_id ?? 0));
         if ($selectedRole) $validated['title'] = $selectedRole->role_name;
 
-        $rescuer = DB::transaction(function () use ($request, $validated, $existing, $responderId, $selectedRole): array {
+        $wasHq = $this->support->isHeadquartersTeam($existing->team_type ?? null, $existing->team_code ?? null);
+        $rescuer = DB::transaction(function () use ($request, $validated, $existing, $responderId, $selectedRole, $isHq, $wasHq): array {
             $now = now();
             $teamId = $this->support->teamIdFromPayload($validated);
             $fullName = $this->support->fullNameFromPayload($validated);
@@ -137,7 +141,7 @@ class RescuerAccountWriteWorkflow
             $lastName = trim($validated['last_name']);
             $oldValues = $this->presenter->formatResponder($existing, true);
 
-            $isHqAccount = strtoupper((string) $existing->team_code) === 'HQCC';
+            $isHqAccount = $isHq;
 
             $userUpdate = [
                 'first_name' => $firstName,
@@ -156,9 +160,10 @@ class RescuerAccountWriteWorkflow
                 $userUpdate['must_change_password'] = 0;
             }
 
+            $userColumns = array_flip(Schema::getColumnListing('users'));
             DB::table('users')
                 ->where('user_id', $existing->user_id)
-                ->update($userUpdate);
+                ->update(array_intersect_key($userUpdate, $userColumns));
 
             $responderUpdate = [
                 'responder_code' => ($validated['responder_code'] ?? null) ?: $existing->responder_code,
@@ -194,7 +199,7 @@ class RescuerAccountWriteWorkflow
                 $leaderId = DB::table('rescue_teams')->where('team_id', $teamId)->value('leader_responder_id');
                 app(\App\Services\Web\HeadquartersTeamSupport::class)->synchronizeLeadership($teamId, $leaderId ? (int) $leaderId : null);
             }
-            if ($isHqAccount && $existing->team_id && (int) $existing->team_id !== (int) $teamId) {
+            if ($wasHq && $existing->team_id && (int) $existing->team_id !== (int) $teamId) {
                 $oldTeamLeaderId = DB::table('rescue_teams')->where('team_id', $existing->team_id)->value('leader_responder_id');
                 app(\App\Services\Web\HeadquartersTeamSupport::class)->synchronizeLeadership(
                     (int) $existing->team_id,

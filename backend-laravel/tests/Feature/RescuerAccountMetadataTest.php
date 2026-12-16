@@ -92,6 +92,13 @@ class RescuerAccountMetadataTest extends TestCase
         $this->assertSame('Male', app(RescuerAccountPresenter::class)->accountFormOptions()['gender_options'][0]);
     }
 
+    public function test_team_code_uses_the_first_letter_of_each_team_name_word(): void
+    {
+        $support = app(\App\Services\Mobile\RescuerAccountSupport::class);
+
+        $this->assertSame('BPAT', $support->teamCode('Barangay Peacekeeping Action Teams'));
+    }
+
     public function test_account_team_assignment_uses_existing_database_team_instead_of_catalog_fallback(): void
     {
         Schema::create('rescue_teams', function (Blueprint $table) {

@@ -31,12 +31,6 @@ class RescuerAccountSupport
 
         $teamCode = $this->teamCodeFromPayload($validated);
 
-        if (! $isUpdate && $teamCode !== 'HQCC' && ! $this->isSupportedMobileTeamCode($teamCode)) {
-            throw ValidationException::withMessages([
-                'team_name' => ['Mobile rescuer accounts are limited to Annex H field teams: SRR, ECM, HFAPS, BHERT, SST, FMT, RDT, TRT, CLT, RDANA, and PDANA.'],
-            ]);
-        }
-
         if (! $isUpdate && empty($validated['account_id'])) {
             $validated['account_id'] = $this->nextAccountId($teamCode);
         }
@@ -80,8 +74,7 @@ class RescuerAccountSupport
             if (empty($validated['team_name'])) return;
             throw ValidationException::withMessages(['team_name' => ['Select a team that exists in team management.']]);
         }
-        $hqTeam = strtoupper($team->team_code) === 'HQCC'
-            || in_array(strtoupper($team->team_type), ['HQ', 'HQCC', 'HEADQUARTERS'], true);
+        $hqTeam = $this->isHeadquartersTeam($team->team_type, $team->team_code);
         $role = ! empty($validated['role_id']) ? DB::table('roles')->where('role_id', $validated['role_id'])->first() : null;
         $baseRole = strtolower((string) ($role->base_role_key ?? $role->role_key ?? ''));
         $hqAccount = in_array($baseRole, ['chair', 'operations_admin', 'mitigation_prevention', 'preparedness', 'response', 'recovery_rehabilitation'], true);
@@ -90,9 +83,26 @@ class RescuerAccountSupport
         }
     }
 
-    public function roleIdForAccount(string $teamCode): int
+    public function headquartersForPayload(array $validated): bool
     {
-        if ($teamCode === 'HQCC') {
+        $team = ! empty($validated['team_id'])
+            ? DB::table('rescue_teams')->where('team_id', $validated['team_id'])->first(['team_type', 'team_code'])
+            : DB::table('rescue_teams')->where('team_name', $validated['team_name'] ?? '')->first(['team_type', 'team_code']);
+
+        return $team ? $this->isHeadquartersTeam($team->team_type, $team->team_code) : false;
+    }
+
+    public function isHeadquartersTeam(?string $teamType, ?string $teamCode = null): bool
+    {
+        $type = strtoupper(trim((string) $teamType));
+        if (in_array($type, ['FIELD RESCUERS', 'FIELD TEAM'], true)) return false;
+        if (in_array($type, ['HQ', 'HQCC', 'HEADQUARTERS'], true)) return true;
+        return strtoupper(trim((string) $teamCode)) === 'HQCC';
+    }
+
+    public function roleIdForAccount(string $teamCode, bool $headquarters = false): int
+    {
+        if ($headquarters || $teamCode === 'HQCC') {
             return app(\App\Services\Web\HeadquartersTeamSupport::class)->personnelRoleId();
         }
 
@@ -316,8 +326,10 @@ class RescuerAccountSupport
             default => null,
         };
 
-        return $knownCode
-            ?? $this->normalizeTeamCode(substr(preg_replace('/[^A-Za-z0-9]/', '', $teamName), 0, 5) ?: 'TEAM');
+        preg_match_all('/[A-Z0-9]+/i', $teamName, $words);
+        $initials = implode('', array_map(static fn (string $word): string => substr($word, 0, 1), $words[0]));
+
+        return $knownCode ?? $this->normalizeTeamCode($initials ?: 'TEAM');
     }
 
     public function teamCodeFromPayload(array $validated): string

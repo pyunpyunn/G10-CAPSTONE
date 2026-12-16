@@ -1,6 +1,15 @@
 # Standalone Android APK
 
-## Latest local APK — version 2.0.0, build 78
+## Latest local APK — version 2.0.0, build 80
+
+Installable file: [`releases/RESQPERATION-build80.apk`](./releases/RESQPERATION-build80.apk).
+
+- 24,493,965 bytes; built from the current mobile source.
+- Version code 80; package `com.kathlnbarro.resqperationmobile`; existing release signing certificate verified.
+- SHA-256: `4E4FC9214ED7AB96C257549222B4A59D97B6321700F887285194C0CE9D8F0A1B`.
+- Verification: TypeScript check, all 10 mobile map regression tests, signed offline Android release build, APK identity/version, signing certificate, non-debuggable, and release cleartext-policy checks passed. Physical-device installation and runtime behavior were not tested.
+
+## Previous local APK — version 2.0.0, build 78
 
 Installable file: [`releases/RESQPERATION-build78.apk`](./releases/RESQPERATION-build78.apk).
 

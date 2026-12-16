@@ -38,7 +38,7 @@ class HeadquartersTeamSupport
     public function synchronizeLeadership(int $teamId, ?int $leaderId): void
     {
         $team = DB::table('rescue_teams')->where('team_id', $teamId)->first();
-        if (! $team || (strtoupper($team->team_code) !== 'HQCC' && ! in_array(strtoupper($team->team_type), ['HQ', 'HQCC', 'HEADQUARTERS'], true))) return;
+        if (! $team || ! app(\App\Services\Mobile\RescuerAccountSupport::class)->isHeadquartersTeam($team->team_type, $team->team_code)) return;
         $profiles = DB::table('responders')->where('team_id', $teamId)->whereNull('deleted_at')->get(['responder_id', 'user_id']);
         foreach ($profiles as $profile) {
             $user = DB::table('users')->where('user_id', $profile->user_id)->first(['role_id']);

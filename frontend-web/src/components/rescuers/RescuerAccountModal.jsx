@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, Award, BookOpen, Calendar, CheckCircle, Droplet, Eye, EyeOff, Mail, MapPin, MoreHorizontal, Phone, Shield, User, Users } from 'lucide-react'
 import { accountIdForTeam, fullNameFromForm } from '../../utils/rescuerHelpers'
+import { isHeadquartersTeam } from '../../utils/teamClassification'
 
 export function StatusDot({ children, muted = false }) {
   return <span className="bg" style={{ '--c': muted ? '#94a3b8' : '#0ea5e9' }}>{children}</span>
@@ -38,8 +39,10 @@ export default function RescuerAccountModal({ mode, isOpen, form, setForm, formE
   const [showPassword, setShowPassword] = useState(false)
   if (!isOpen) return null
   const isEdit = mode === 'edit'
-  const hqAccount = /^BDRRM-HQCC-/i.test(form.account_id || '')
-  teamOptions = teamOptions.filter(team => (String(team.team_code).toUpperCase() === 'HQCC' || ['HQ', 'HQCC', 'HEADQUARTERS'].includes(String(team.team_type).toUpperCase())) === hqAccount)
+  const hqAccount = form.team_type
+    ? isHeadquartersTeam(form.team_type, form.team_code)
+    : /^BDRRM-HQCC-/i.test(form.account_id || '')
+  teamOptions = teamOptions.filter(team => isHeadquartersTeam(team.team_type, team.team_code) === hqAccount)
   const constraints = formOptions?.constraints?.[isEdit ? 'edit' : 'create'] || {}
   const update = (key, value) => setForm(current => ({ ...current, [key]: value }))
   const sections = [['personal', 'Personal'], ['qualifications', 'Qualifications'], ['emergency', 'Emergency'], ['assignment', 'Team & duty'], ['access', 'Access']]

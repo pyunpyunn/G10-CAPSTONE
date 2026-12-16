@@ -62,7 +62,7 @@ function canonical(value) {
 }
 
 function duration(path) {
-  if (/\/(auth|mobile\/bootstrap|global-search)(\/|$)|\/radio|\/tracking|\/dispatch-routes|\/route($|\?)/.test(path)) return 0
+  if (/\/(auth|mobile\/bootstrap|global-search)(\/|$)|\/radio|\/tracking|\/dispatch-routes|\/route($|\?)|\/rescuers\/team-config(?:\/|$)/.test(path)) return 0
   if (/options|status-types|disaster-types|resource-request-types/.test(path)) return 60000
   if (/overview|dashboard|assignments|dispatches|map\//.test(path)) return 3000
   return 10000
